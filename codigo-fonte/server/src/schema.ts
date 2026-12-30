@@ -1,0 +1,64 @@
+import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+
+export const settings = sqliteTable("settings", {
+  id: integer("id").primaryKey(),
+  name: text("name").notNull(),
+  tagline: text("tagline").notNull(),
+  announcement: text("announcement").notNull(),
+  address: text("address").notNull(),
+  whatsapp: text("whatsapp").notNull(),
+  instagram: text("instagram").notNull(),
+  hours: text("hours").notNull(),
+  about: text("about").notNull(),
+  pixKey: text("pix_key").notNull().default(""),
+  pixReceiver: text("pix_receiver").notNull().default(""),
+  deliveryFeeCents: integer("delivery_fee_cents").notNull().default(0),
+  pixCity: text("pix_city").notNull().default(""),
+  notificationWhatsapp: text("notification_whatsapp").notNull().default(""),
+  logoUrl: text("logo_url").notNull().default(""),
+  facebook: text("facebook").notNull().default(""),
+  tiktok: text("tiktok").notNull().default(""),
+});
+
+export const items = sqliteTable("items", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  description: text("description").notNull(),
+  category: text("category").notNull(),
+  priceCents: integer("price_cents").notNull(),
+  promoPriceCents: integer("promo_price_cents"),
+  badge: text("badge").notNull(),
+  imageKey: text("image_key").notNull(),
+  imageUrl: text("image_url").notNull(),
+  available: integer("available").notNull(),
+  featured: integer("featured").notNull(),
+  sortOrder: integer("sort_order").notNull(),
+});
+
+export const orders = sqliteTable("orders", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  customerName: text("customer_name").notNull(),
+  customerPhone: text("customer_phone").notNull(),
+  fulfillment: text("fulfillment", { enum: ["entrega", "retirada"] }).notNull(),
+  addressStreet: text("address_street").notNull(),
+  addressNumber: text("address_number").notNull(),
+  addressComplement: text("address_complement").notNull(),
+  addressNeighborhood: text("address_neighborhood").notNull(),
+  addressReference: text("address_reference").notNull(),
+  paymentMethod: text("payment_method", {
+    enum: ["pix", "credito_maquininha", "debito_maquininha", "dinheiro"],
+  }).notNull(),
+  changeForCents: integer("change_for_cents"),
+  notes: text("notes").notNull(),
+  itemsJson: text("items_json").notNull(),
+  subtotalCents: integer("subtotal_cents").notNull(),
+  deliveryFeeCents: integer("delivery_fee_cents").notNull(),
+  totalCents: integer("total_cents").notNull(),
+  hasUnpriced: integer("has_unpriced").notNull(),
+  status: text("status", {
+    enum: ["recebido", "em_preparo", "pronto", "saiu_entrega", "concluido", "cancelado"],
+  }).notNull(),
+  createdAt: integer("created_at").notNull(),
+  updatedAt: integer("updated_at").notNull(),
+  trackingToken: text("tracking_token").notNull().default(""),
+});
