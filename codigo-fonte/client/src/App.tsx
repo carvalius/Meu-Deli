@@ -13,6 +13,33 @@ import portuguesaImg from "./assets/portuguesa.jpg";
 import brigadeiroImg from "./assets/brigadeiro.jpg";
 import calzoneImg from "./assets/calzone.jpg";
 import salaoImg from "./assets/salao.jpg";
+/* Fotos geradas em 30/12/2026 a pedido do dono, num padrão fotográfico único
+   (fundo branco claro, vista de cima, mesma luz) para os itens que não tinham
+   foto — todos os 33 itens do cardápio têm foto. */
+import alhoEOleoImg from "./assets/pizza-alho-e-oleo.jpg";
+import napolitanaImg from "./assets/pizza-napolitana.jpg";
+import paulistaImg from "./assets/pizza-paulista.jpg";
+import baconImg from "./assets/pizza-bacon.jpg";
+import balacatuImg from "./assets/pizza-balacatu.jpg";
+import toscanaImg from "./assets/pizza-toscana.jpg";
+import baianaImg from "./assets/pizza-baiana.jpg";
+import calabresaSemCebolaImg from "./assets/pizza-calabresa-sem-cebola.jpg";
+import batataFritaImg from "./assets/pizza-batata-frita.jpg";
+import bauruImg from "./assets/pizza-bauru.jpg";
+import berinjelaImg from "./assets/pizza-berinjela.jpg";
+import brasileiraImg from "./assets/pizza-brasileira.jpg";
+import brocolisImg from "./assets/pizza-brocolis.jpg";
+import catupiryImg from "./assets/pizza-catupiry.jpg";
+import escarolaImg from "./assets/pizza-escarola.jpg";
+import milhoVerdeImg from "./assets/pizza-milho-verde.jpg";
+import mussarelaImg from "./assets/pizza-mussarela.jpg";
+import abobrinhaImg from "./assets/pizza-abobrinha.jpg";
+import beijinhoImg from "./assets/pizza-beijinho.jpg";
+import calzoneFrangoImg from "./assets/calzone-frango.jpg";
+import calzoneMussarelaImg from "./assets/calzone-mussarela.jpg";
+import cocaColaImg from "./assets/bebida-coca-cola-1l.jpg";
+import guaranaImg from "./assets/bebida-guarana-1l.jpg";
+import aguaMineralImg from "./assets/bebida-agua-mineral.jpg";
 /* Logo oficial "meu deli" (PNG transparente entregue ao Raffael em 30/12/2026).
    Usar sempre estes arquivos — nunca redesenhar a logo com fonte. */
 import logoMeuDeliBranca from "./assets/logo-meu-deli-branca-transparente.png";
@@ -208,30 +235,6 @@ function OrderTimeline({ status, fulfillment }: { status: OrderStatus; fulfillme
   );
 }
 
-function StatusLegend() {
-  const legend: [OrderStatus, string][] = [
-    ["recebido", "Amarelo: aceito"],
-    ["em_preparo", "Laranja: em preparação"],
-    ["pronto", "Verde: finalizado"],
-    ["saiu_entrega", "Azul celeste: saiu p/ entrega"],
-    ["concluido", "Azul royal: entregue"],
-    ["cancelado", "Vermelho: cancelado"],
-  ];
-  return (
-    <ul aria-label="Legenda de cores dos status" className="flex flex-wrap gap-x-4 gap-y-2 text-xs font-semibold text-[var(--dim)]">
-      {legend.map(([s, label]) => (
-        <li key={s} className="flex items-center gap-1.5">
-          <span aria-hidden className="grid h-5 w-5 place-items-center rounded-full text-white"
-            style={{ backgroundColor: STATUS_COLORS[s].solid }}>
-            <FlatIcon name={STATUS_ICONS[s]} className="h-3 w-3" />
-          </span>
-          {label}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 /* ---- Efeitos sonoros dos pedidos (WebAudio, sem arquivo externo) ---- */
 let sharedAudioCtx: AudioContext | null = null;
 function ensureAudio(): AudioContext | null {
@@ -315,22 +318,23 @@ function SoundControls({ soundOn, onToggle }: { soundOn: boolean; onToggle: (on:
   return (
     <div className="flex flex-wrap items-center gap-2">
       <button type="button" aria-pressed={soundOn}
+        aria-label={soundOn ? "Som dos pedidos ligado. Toque para desligar" : "Som dos pedidos desligado. Toque para ligar"}
         onClick={() => { if (!soundOn) ensureAudio(); onToggle(!soundOn); }}
-        className={`inline-flex items-center gap-2 rounded-full px-4 py-2.5 text-sm font-extrabold ${soundOn ? "bg-[var(--green)] text-white" : "border-2 border-[var(--accent)] bg-[var(--surface)] text-[var(--accent)]"}`}>
-        <FlatIcon name="volume" className="h-[18px] w-[18px]" />
-        {soundOn ? "Som dos pedidos ativado" : "Ativar som dos pedidos"}
+        className={`inline-flex min-h-14 w-full items-center justify-center gap-2.5 rounded-2xl px-5 py-3 text-base font-extrabold sm:w-auto sm:px-7 ${soundOn ? "bg-[var(--green)] text-white" : "border-[3px] border-[var(--accent)] bg-[var(--surface)] text-[var(--accent)]"}`}>
+        <FlatIcon name="volume" className="h-6 w-6" />
+        {soundOn ? "Som dos pedidos: LIGADO" : "Som dos pedidos: DESLIGADO — toque para ligar"}
       </button>
       <button type="button" onClick={() => { ensureAudio(); playNewOrderSound(); }}
-        className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-sm font-bold text-[var(--text)]">
-        <FlatIcon name="bell" className="h-[18px] w-[18px]" /> Testar som de pedido novo
+        className="inline-flex min-h-11 items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-sm font-bold text-[var(--text)]">
+        <FlatIcon name="bell" className="h-[18px] w-[18px]" /> Testar pedido novo
       </button>
       <button type="button" onClick={() => { ensureAudio(); playFinishedSound(); }}
-        className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-sm font-bold text-[var(--text)]">
-        <FlatIcon name="check" className="h-[18px] w-[18px]" /> Testar som de finalizado
+        className="inline-flex min-h-11 items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-sm font-bold text-[var(--text)]">
+        <FlatIcon name="check" className="h-[18px] w-[18px]" /> Testar finalizado
       </button>
       {!soundOn && (
-        <span className="text-xs font-semibold opacity-80">
-          O navegador só libera o áudio depois de um toque — ative uma vez e deixe a tela aberta.
+        <span className="w-full text-xs font-semibold text-[var(--dim)]">
+          O navegador só libera o áudio depois de um toque — ligue uma vez e deixe esta tela aberta.
         </span>
       )}
     </div>
@@ -340,17 +344,149 @@ function SoundControls({ soundOn, onToggle }: { soundOn: boolean; onToggle: (on:
 const IMAGES: Record<string, string> = {
   calabresa: calabresaImg, marguerita: margueritaImg,
   portuguesa: portuguesaImg, brigadeiro: brigadeiroImg, calzone: calzoneImg, salao: salaoImg,
+  "alho-e-oleo": alhoEOleoImg, napolitana: napolitanaImg, paulista: paulistaImg,
+  bacon: baconImg, balacatu: balacatuImg, toscana: toscanaImg, baiana: baianaImg,
+  "calabresa-sem-cebola": calabresaSemCebolaImg, "batata-frita": batataFritaImg,
+  bauru: bauruImg, berinjela: berinjelaImg, brasileira: brasileiraImg,
+  brocolis: brocolisImg, catupiry: catupiryImg, escarola: escarolaImg,
+  "milho-verde": milhoVerdeImg, mussarela: mussarelaImg, abobrinha: abobrinhaImg,
+  beijinho: beijinhoImg, "calzone-frango": calzoneFrangoImg,
+  "calzone-mussarela": calzoneMussarelaImg, "coca-cola-1l": cocaColaImg,
+  "guarana-1l": guaranaImg, "agua-mineral": aguaMineralImg,
 };
 const IMAGE_LABELS: Record<string, string> = {
   "": "Sem foto", calabresa: "Pizza calabresa", marguerita: "Pizza marguerita",
   portuguesa: "Pizza portuguesa", brigadeiro: "Pizza de brigadeiro",
   calzone: "Calzone", salao: "Salão / rodízio",
+  "alho-e-oleo": "Pizza alho e óleo", napolitana: "Pizza napolitana",
+  paulista: "Pizza paulista", bacon: "Pizza de bacon", balacatu: "Pizza balacatu",
+  toscana: "Pizza toscana", baiana: "Pizza baiana",
+  "calabresa-sem-cebola": "Pizza calabresa sem cebola",
+  "batata-frita": "Pizza de batata frita", bauru: "Pizza bauru",
+  berinjela: "Pizza de berinjela", brasileira: "Pizza brasileira",
+  brocolis: "Pizza de brócolis", catupiry: "Pizza de catupiry",
+  escarola: "Pizza de escarola", "milho-verde": "Pizza de milho verde",
+  mussarela: "Pizza mussarela", abobrinha: "Pizza de abobrinha",
+  beijinho: "Pizza de beijinho", "calzone-frango": "Calzone de frango",
+  "calzone-mussarela": "Calzone de mussarela", "coca-cola-1l": "Coca-Cola 1L",
+  "guarana-1l": "Guaraná 1L", "agua-mineral": "Água mineral",
 };
+
+/** Foto do item: URL própria do lojista, foto do catálogo ou, para itens
+ *  antigos sem foto cadastrada, a foto padrão do sabor pelo nome. */
+const NAME_IMAGE_KEYS: Record<string, string> = {
+  "alho e oleo": "alho-e-oleo", napolitana: "napolitana", paulista: "paulista",
+  bacon: "bacon", balacatu: "balacatu", toscana: "toscana", baiana: "baiana",
+  "calabresa 2": "calabresa-sem-cebola", "calabresa sem cebola": "calabresa-sem-cebola",
+  "batata frita": "batata-frita", bauru: "bauru", berinjela: "berinjela",
+  brasileira: "brasileira", brocolis: "brocolis", catupiry: "catupiry",
+  escarola: "escarola", "milho verde": "milho-verde", mussarela: "mussarela",
+  abobrinha: "abobrinha", beijinho: "beijinho", brigadeiro: "brigadeiro",
+  calabresa: "calabresa", marguerita: "marguerita", portuguesa: "portuguesa",
+  "calzone de calabresa": "calzone", "calzone de frango": "calzone-frango",
+  "calzone de mussarela": "calzone-mussarela", "coca-cola 1l": "coca-cola-1l",
+  "guarana 1l": "guarana-1l", "agua mineral": "agua-mineral",
+};
+function itemImage(item: Item): string | undefined {
+  return item.imageUrl || IMAGES[item.imageKey] || IMAGES[NAME_IMAGE_KEYS[norm(item.name)] ?? ""];
+}
+/** Nome exibido ao cliente ("Calabresa 2" virou "Calabresa sem cebola"). */
+const displayName = (name: string) => (norm(name) === "calabresa 2" ? "Calabresa sem cebola" : name);
+/** Descrição sem o "Pizza de 8 fatias" repetido (vai no subtítulo da seção). */
+const displayDescription = (d: string) =>
+  d.replace(/\s*Pizza (doce )?de 8 fatias\.?/g, "").trim();
 
 const brl = (cents: number) =>
   (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const priceOf = (i: Item) => i.promoPriceCents ?? i.priceCents;
 const norm = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+/** Máscara de telefone brasileiro: (11) 99999-9999. */
+function formatPhone(raw: string): string {
+  const d = raw.replace(/\D/g, "").replace(/^55(?=\d{10,11}$)/, "").slice(0, 11);
+  if (d.length <= 2) return d ? `(${d}` : "";
+  if (d.length <= 6) return `(${d.slice(0, 2)}) ${d.slice(2)}`;
+  if (d.length <= 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+  return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
+}
+
+/**
+ * "Aberto agora / Fecha às…" calculado do texto de horários da loja, no
+ * formato cadastrado ("Seg a qui e dom, 18h às 23h · Sex, 18h às 23h30 ·
+ * Sáb, 18h à 0h"). Se o texto não seguir esse padrão, retorna null e o
+ * selo simplesmente não aparece — nunca inventa horário.
+ */
+type OpenStatus = { open: boolean; label: string };
+function openStatus(hours: string, now = new Date()): OpenStatus | null {
+  const dayIndex: Record<string, number> = { dom: 0, seg: 1, ter: 2, qua: 3, qui: 4, sex: 5, sab: 6 };
+  const ranges = new Map<number, [number, number]>();
+  for (const segment of hours.split("·")) {
+    const m = segment.trim().match(/^(.+?),\s*(\d{1,2})h(\d{2})?\s*(?:às|à|a|-)\s*(\d{1,2})h(\d{2})?$/i);
+    if (!m) continue;
+    const [, daysPart = "", oh = "0", om = "0", ch = "0", cm = "0"] = m;
+    const openMin = Number(oh) * 60 + Number(om || 0);
+    let closeMin = Number(ch) * 60 + Number(cm || 0);
+    if (closeMin <= openMin) closeMin += 24 * 60; // fecha depois da meia-noite (ex.: 0h)
+    const days = new Set<number>();
+    for (const part of norm(daysPart).split(/\s+e\s+|,/)) {
+      const range = part.trim().match(/^(dom|seg|ter|qua|qui|sex|sab)\s+a\s+(dom|seg|ter|qua|qui|sex|sab)$/);
+      const single = part.trim().match(/^(dom|seg|ter|qua|qui|sex|sab)$/);
+      if (range) {
+        let d = dayIndex[range[1] ?? ""] ?? 0;
+        const end = dayIndex[range[2] ?? ""] ?? 0;
+        for (let guard = 0; guard < 7; guard++) {
+          days.add(d);
+          if (d === end) break;
+          d = (d + 1) % 7;
+        }
+      } else if (single) {
+        days.add(dayIndex[single[1] ?? ""] ?? 0);
+      }
+    }
+    for (const d of days) ranges.set(d, [openMin, closeMin]);
+  }
+  if (ranges.size === 0) return null;
+  const fmt = (min: number) => {
+    const h = Math.floor(min / 60) % 24;
+    const mm = min % 60;
+    return mm ? `${h}h${String(mm).padStart(2, "0")}` : `${h}h`;
+  };
+  const today = now.getDay();
+  const minutes = now.getHours() * 60 + now.getMinutes();
+  // Janela de hoje e a de ontem que atravessa a meia-noite.
+  const todayRange = ranges.get(today);
+  const yesterdayRange = ranges.get((today + 6) % 7);
+  if (yesterdayRange && yesterdayRange[1] > 24 * 60 && minutes < yesterdayRange[1] - 24 * 60) {
+    return { open: true, label: `Aberto agora · fecha às ${fmt(yesterdayRange[1])}` };
+  }
+  if (todayRange && minutes >= todayRange[0] && minutes < todayRange[1]) {
+    return { open: true, label: `Aberto agora · fecha às ${fmt(todayRange[1])}` };
+  }
+  if (todayRange && minutes < todayRange[0]) {
+    return { open: false, label: `Fechado agora · abre hoje às ${fmt(todayRange[0])}` };
+  }
+  for (let ahead = 1; ahead <= 7; ahead++) {
+    const r = ranges.get((today + ahead) % 7);
+    if (r) {
+      const when = ahead === 1 ? "amanhã" : ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"][(today + ahead) % 7];
+      return { open: false, label: `Fechado agora · abre ${when} às ${fmt(r[0])}` };
+    }
+  }
+  return null;
+}
+
+function OpenBadge({ settings, variant = "dark" }: { settings: Settings; variant?: "dark" | "light" }) {
+  const status = openStatus(settings.hours);
+  if (!status) return null;
+  return (
+    <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[13px] font-extrabold ${
+      variant === "dark" ? "bg-white text-[var(--accent-deep)]" : status.open ? "bg-[#dcfce7] text-[#14532d]" : "bg-[var(--accent-soft)] text-[var(--accent-deep)]"
+    }`}>
+      <span aria-hidden className={`h-2 w-2 rounded-full ${status.open ? "bg-[#16a34a]" : "bg-[var(--accent)]"}`} />
+      {status.label}
+    </span>
+  );
+}
 
 /* ---- Mensagens de WhatsApp do pedido ---- */
 type OrderLike = {
@@ -409,7 +545,7 @@ const orderTotalsText = (o: OrderLike) =>
       ? `Taxa de entrega: ${o.deliveryFeeCents > 0 ? brl(o.deliveryFeeCents) : "grátis"}`
       : "Retirada na loja: sem taxa",
     `*Total${o.hasUnpriced ? " parcial" : ""}: ${brl(o.totalCents)}*`,
-    o.hasUnpriced ? "_(itens “Consulte” têm o valor confirmado pela loja antes do preparo)_" : "",
+    o.hasUnpriced ? "_(itens com preço a confirmar têm o valor fechado pela loja antes do preparo)_" : "",
   ].filter(Boolean).join("\n");
 
 const customerStatusText = (o: OrderLike) => {
@@ -619,7 +755,6 @@ export function App() {
   useEffect(() => { window.scrollTo({ top: 0 }); }, [view]);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("Todas");
-  const [onlyPromo, setOnlyPromo] = useState(false);
   const [cart, setCart] = useState<Record<number, number>>({});
   const [cartOpen, setCartOpen] = useState(false);
 
@@ -630,8 +765,7 @@ export function App() {
 
   const filtered = items.filter((i) => {
     if (category !== "Todas" && i.category !== category) return false;
-    if (onlyPromo && !(i.promoPriceCents != null || i.category === "Promoções")) return false;
-    if (search && !norm(`${i.name} ${i.description} ${i.category}`).includes(norm(search))) return false;
+    if (search && !norm(`${displayName(i.name)} ${i.description} ${i.category}`).includes(norm(search))) return false;
     return true;
   });
   const grouped = useMemo(() => {
@@ -672,29 +806,68 @@ export function App() {
       <SafeAreaTopScrim backgroundColor="var(--accent)" />
       {view === "loja" ? (
         <>
-          <Hero settings={settings} onAdmin={openAccess} search={search} onSearch={setSearch} />
-          <main className="mx-auto w-full max-w-6xl px-4 pb-32 sm:px-6">
-            <InfoStrip settings={settings} />
-            <section aria-label="Filtrar cardápio" className="sticky top-0 z-30 -mx-4 border-b border-[var(--border)] bg-white/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
-              <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Categorias">
-                <button type="button" aria-pressed={onlyPromo} onClick={() => setOnlyPromo((v) => !v)}
-                  className={`rounded-full px-3.5 py-1.5 text-sm font-bold ${onlyPromo ? "bg-[var(--accent)] text-[var(--on-accent)]" : "border border-[var(--border)] bg-[var(--surface)] text-[var(--dim)]"}`}>
-                  Só promoções
-                </button>
+          <Hero settings={settings} />
+          <main className="mx-auto w-full max-w-7xl px-4 pb-40 sm:px-6">
+            {/* Barra única fixa logo abaixo do nome da loja: busca + filtros
+                sempre à mão ao rolar, antes dos cartões informativos. */}
+            <section aria-label="Buscar e filtrar cardápio"
+              className="sticky top-0 z-30 -mx-4 border-b border-[var(--border)] bg-white/95 px-4 py-3 shadow-[0_10px_24px_-18px_rgba(35,33,38,0.45)] backdrop-blur sm:-mx-6 sm:px-6">
+              <div className="relative">
+                <span aria-hidden className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[var(--dim)]">
+                  <FlatIcon name="search" className="h-5 w-5" />
+                </span>
+                <input aria-label="Buscar sabor" value={search} onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Buscar no cardápio…"
+                  className="w-full rounded-full border border-[var(--border)] bg-[var(--surface)] py-2.5 pl-11 pr-11 text-base text-[var(--text)] outline-none placeholder:text-[#8a838d] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/25" />
+                {search && (
+                  <button type="button" aria-label="Limpar busca" onClick={() => setSearch("")}
+                    className="absolute right-1.5 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-full text-[var(--dim)]">
+                    <FlatIcon name="x" className="h-5 w-5" />
+                  </button>
+                )}
+              </div>
+              <div className="mt-2.5 flex flex-wrap gap-1.5" role="group" aria-label="Categorias">
                 {categories.map((c) => (
                   <button key={c} type="button" aria-pressed={category === c} onClick={() => setCategory(c)}
-                    className={`rounded-full px-3.5 py-1.5 text-sm font-semibold ${category === c ? "bg-[var(--accent)] text-white" : "bg-[var(--surface)] text-[var(--dim)] border border-[var(--border)]"}`}>
+                    className={`shrink-0 rounded-full px-3 py-1.5 text-[13px] font-bold ${category === c ? "bg-[var(--accent)] text-white" : "border border-[var(--border)] bg-[var(--surface)] text-[var(--dim)]"}`}>
                     {c}
                   </button>
                 ))}
               </div>
             </section>
+            <InfoStrip settings={settings} />
 
             {grouped.length === 0 && (
-              <p className="py-14 text-center text-[var(--dim)]">
-                Nenhum sabor encontrado. <button type="button" className="font-bold text-[var(--accent)] underline"
-                  onClick={() => { setSearch(""); setCategory("Todas"); setOnlyPromo(false); }}>Limpar filtros</button>
-              </p>
+              <div className="py-14 text-center">
+                <svg viewBox="0 0 120 120" className="mx-auto h-28 w-28" role="img" aria-label="Ilustração de uma pizza com lupa">
+                  <circle cx="52" cy="52" r="40" fill="#fdeef3" stroke="#c2184f" strokeWidth="4" />
+                  <circle cx="38" cy="40" r="7" fill="#c2184f" opacity="0.55" />
+                  <circle cx="64" cy="36" r="6" fill="#c2184f" opacity="0.4" />
+                  <circle cx="52" cy="62" r="7" fill="#c2184f" opacity="0.55" />
+                  <circle cx="70" cy="64" r="5" fill="#128c4b" opacity="0.6" />
+                  <circle cx="84" cy="84" r="17" fill="#ffffff" stroke="#232126" strokeWidth="5" />
+                  <path d="M96 96 L110 110" stroke="#232126" strokeWidth="7" strokeLinecap="round" />
+                </svg>
+                <p className="mt-4 font-[family-name:var(--font-display)] text-xl font-extrabold">
+                  {search ? `Nada encontrado para “${search}”` : "Nenhum item nesta categoria"}
+                </p>
+                <p className="mx-auto mt-1 max-w-sm text-sm leading-relaxed text-[var(--dim)]">
+                  Confira a escrita ou experimente um dos sabores mais pedidos da casa:
+                </p>
+                <div className="mt-4 flex flex-wrap justify-center gap-2">
+                  {["Calabresa", "Marguerita", "Portuguesa", "Brigadeiro"].map((s) => (
+                    <button key={s} type="button" onClick={() => { setSearch(s); setCategory("Todas"); }}
+                      className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-sm font-bold text-[var(--accent)]">
+                      {s}
+                    </button>
+                  ))}
+                </div>
+                <button type="button"
+                  onClick={() => { setSearch(""); setCategory("Todas"); }}
+                  className="mt-5 rounded-full bg-[var(--accent)] px-6 py-3 font-extrabold text-white">
+                  Ver cardápio completo
+                </button>
+              </div>
             )}
 
             {grouped.map(([cat, list]) => (
@@ -705,10 +878,16 @@ export function App() {
                     <span className="text-sm font-semibold text-[var(--dim)]">{list.length} {list.length === 1 ? "item" : "itens"}</span>
                   </div>
                   {cat === "Pizzas promocionais" && (
-                    <p className="mt-1 text-sm text-[var(--dim)]">Todos os sabores promocionais, pizza de 8 fatias por {brl(4990)}.</p>
+                    <p className="mt-1 text-sm text-[var(--dim)]">Pizza de 8 fatias · todos os sabores por {brl(4990)}.</p>
+                  )}
+                  {cat === "Pizzas doces" && (
+                    <p className="mt-1 text-sm text-[var(--dim)]">Pizza doce de 8 fatias.</p>
+                  )}
+                  {(cat === "Calzones" || cat === "Bebidas") && (
+                    <p className="mt-1 text-sm text-[var(--dim)]">Preço a confirmar pela loja antes do preparo.</p>
                   )}
                 </Reveal>
-                <div className="mt-3 grid gap-3 lg:grid-cols-2">
+                <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                   {list.map((item) => (
                     <Reveal key={item.id}>
                       <ItemCard item={item} qty={cart[item.id] ?? 0} onQty={(q) => setQty(item.id, q)} />
@@ -747,17 +926,13 @@ export function App() {
                 <SocialLinks settings={settings} variant="light" />
               </div>
               <p className="mt-4 text-xs">
-                Protótipo demonstrativo de catálogo digital com pedidos e pagamentos dentro da própria página, montado com
-                sabores e valores públicos divulgados pela casa (Instagram e Facebook, 2026). Não é o canal oficial de
-                pedidos da loja; preços e promoções podem mudar. Itens marcados “Consulte” não tinham preço público e são
-                editáveis na área do lojista.
+                Demonstração de catálogo digital com sabores e valores públicos da casa (2026) — não é o canal
+                oficial de pedidos; preços e promoções podem mudar.
               </p>
-              <div className="mt-4 flex flex-wrap gap-2">
-                <button type="button" onClick={() => openAccess("admin")} className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] px-5 py-2.5 font-semibold text-[var(--text)]">
-                  <FlatIcon name="shield" className="h-[18px] w-[18px]" /> Acesso Admin — dono (demonstração)
-                </button>
-                <button type="button" onClick={() => openAccess("cozinha")} className="inline-flex items-center gap-2 rounded-full bg-[var(--accent)] px-5 py-2.5 font-extrabold text-white">
-                  <FlatIcon name="chefHat" className="h-[18px] w-[18px]" /> Acesso Cozinha e atendente (demonstração)
+              <div className="mt-3">
+                <button type="button" onClick={() => openAccess()}
+                  className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[var(--dim)] underline-offset-4 hover:text-[var(--accent)] hover:underline">
+                  <FlatIcon name="shield" className="h-4 w-4" /> Acesso da loja
                 </button>
               </div>
               <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] pt-4">
@@ -776,7 +951,10 @@ export function App() {
                   Ver pedido · {cartCount} {cartCount === 1 ? "item" : "itens"}
                 </span>
                 <span className="inline-flex items-center gap-2">
-                  {cartTotal > 0 ? brl(cartTotal) : "Consulte"}
+                  {cartTotal > 0 ? brl(cartTotal) : "Preço a confirmar"}
+                  {cartTotal > 0 && cartEntries.some((e) => priceOf(e.item) === 0) && (
+                    <span className="text-[13px] font-bold text-white/85">+ itens a confirmar</span>
+                  )}
                   <FlatIcon name="arrowRight" className="h-5 w-5" />
                 </span>
               </button>
@@ -803,56 +981,28 @@ export function App() {
   );
 }
 
-function Hero({ settings, onAdmin, search, onSearch }: {
-  settings: Settings;
-  onAdmin: (role: "admin" | "cozinha") => void;
-  search: string;
-  onSearch: (value: string) => void;
-}) {
+function Hero({ settings }: { settings: Settings }) {
   return (
     <header className="bg-[var(--accent)] text-white">
-      <div className="mx-auto w-full max-w-6xl px-4 pb-6 pt-5 sm:px-6">
-        <div className="flex items-start justify-between gap-3">
-          <DeliLogo variant="plain" className="h-12 sm:h-14" />
-          <div className="flex shrink-0 gap-2">
-            <button type="button" onClick={() => onAdmin("admin")} aria-label="Acesso Admin da loja"
-              className="inline-flex items-center gap-1.5 rounded-full border border-white/40 px-4 py-2 text-sm font-semibold text-white">
-              <FlatIcon name="shield" className="h-4 w-4" /> Admin
-            </button>
-            <button type="button" onClick={() => onAdmin("cozinha")} aria-label="Acesso Cozinha e atendente"
-              className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-sm font-extrabold text-[var(--accent-deep)]">
-              <FlatIcon name="chefHat" className="h-4 w-4" /> Cozinha
-            </button>
-          </div>
+      <div className="mx-auto w-full max-w-7xl px-4 pb-5 pt-4 sm:px-6">
+        <div className="flex items-center justify-between gap-3">
+          <DeliLogo variant="plain" className="h-10 sm:h-11" />
+          <SocialLinks settings={settings} variant="dark" />
         </div>
-        <div className="mt-5 flex items-center gap-4">
-          <StoreAvatar settings={settings} className="h-16 w-16 shrink-0 text-2xl sm:h-20 sm:w-20 sm:text-3xl" />
+        <div className="mt-4 flex items-center gap-4">
+          <StoreAvatar settings={settings} className="h-[72px] w-[72px] shrink-0 text-[26px] sm:h-20 sm:w-20 sm:text-3xl" />
           <div className="min-w-0">
-            <h1 className="font-[family-name:var(--font-display)] text-[28px] font-extrabold leading-tight tracking-tight sm:text-4xl">
+            <h1 className="font-[family-name:var(--font-display)] text-[26px] font-extrabold leading-tight tracking-tight sm:text-4xl">
               {settings.name}
             </h1>
             <p className="mt-0.5 font-semibold text-white/85">{settings.tagline}</p>
-            <p className="mt-1 flex items-center gap-1.5 text-sm text-white/85"><FlatIcon name="star" className="h-4 w-4" /> 4,3 · Ribeirão Pires · Centro</p>
+            <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-white/85">
+              <span className="inline-flex items-center gap-1.5"><FlatIcon name="star" className="h-4 w-4" /> 4,3 · Ribeirão Pires · Centro</span>
+              <OpenBadge settings={settings} />
+            </p>
           </div>
         </div>
-        <p className="mt-4 max-w-2xl text-sm leading-relaxed text-white/90">{settings.announcement}</p>
-        <div className="mt-4 flex flex-wrap gap-2 text-[13px] font-semibold">
-          <span className="rounded-full bg-white/15 px-3 py-1.5">Pizza 8 fatias · {brl(4990)}</span>
-          <span className="rounded-full bg-white/15 px-3 py-1.5">Rodízio completo · {brl(6490)}</span>
-          <span className="rounded-full bg-white/15 px-3 py-1.5">Peça e pague aqui mesmo</span>
-        </div>
-        <div className="mt-4 flex items-center gap-3">
-          <span className="text-sm font-semibold text-white/85">Siga a casa</span>
-          <SocialLinks settings={settings} variant="dark" />
-        </div>
-        <div className="relative mt-5">
-          <span aria-hidden className="pointer-events-none absolute left-5 top-1/2 -translate-y-1/2 text-[var(--dim)]">
-            <FlatIcon name="search" className="h-5 w-5" />
-          </span>
-          <input aria-label="Buscar sabor" value={search} onChange={(e) => onSearch(e.target.value)}
-            placeholder="Buscar no cardápio…"
-            className="w-full rounded-full bg-white py-3.5 pl-12 pr-5 text-base text-[var(--text)] outline-none placeholder:text-[var(--dim)]" />
-        </div>
+        <p className="mt-3.5 max-w-2xl text-sm leading-relaxed text-white/90">{settings.announcement}</p>
       </div>
       <span id="cardapio" />
     </header>
@@ -876,6 +1026,9 @@ function InfoStrip({ settings }: { settings: Settings }) {
             {label}
           </p>
           {value}
+          {label === "Horário" && (
+            <span className="mt-2 block"><OpenBadge settings={settings} variant="light" /></span>
+          )}
         </div>
       ))}
     </section>
@@ -883,16 +1036,27 @@ function InfoStrip({ settings }: { settings: Settings }) {
 }
 
 function ItemCard({ item, qty, onQty }: { item: Item; qty: number; onQty: (q: number) => void }) {
-  const img = item.imageUrl || IMAGES[item.imageKey];
+  const img = itemImage(item);
+  const name = displayName(item.name);
   const promo = item.promoPriceCents != null && item.promoPriceCents < item.priceCents;
+  const unpriced = priceOf(item) === 0;
+  const badge = item.badge && norm(item.badge) !== "8 fatias" ? item.badge : "";
+  const [justAdded, setJustAdded] = useState(false);
+  const add = (q: number) => {
+    onQty(q);
+    if (q > qty) {
+      setJustAdded(true);
+      window.setTimeout(() => setJustAdded(false), 900);
+    }
+  };
   return (
     <article className={`flex h-full gap-4 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-3.5 ${item.available ? "" : "opacity-70"}`}>
       <div className="relative shrink-0">
         {img ? (
-          <img src={img} alt={`Foto de ${item.name}`} className="h-28 w-28 rounded-2xl object-cover sm:h-32 sm:w-32" loading="lazy" />
+          <img src={img} alt={`Foto de ${name}`} className="h-28 w-28 rounded-2xl object-cover sm:h-32 sm:w-32" loading="lazy" />
         ) : (
           <span aria-hidden className="grid h-28 w-28 place-items-center rounded-2xl bg-[var(--accent-soft)] font-[family-name:var(--font-display)] text-5xl font-black text-[var(--accent)] sm:h-32 sm:w-32">
-            {item.name.charAt(0)}
+            {name.charAt(0)}
           </span>
         )}
         {!item.available && (
@@ -902,30 +1066,43 @@ function ItemCard({ item, qty, onQty }: { item: Item; qty: number; onQty: (q: nu
         )}
       </div>
       <div className="flex min-w-0 flex-1 flex-col py-0.5">
-        {item.badge && (
+        {badge && (
           <span className="mb-1 w-fit rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-extrabold text-[var(--accent)]">
-            {item.badge}
+            {badge}
           </span>
         )}
-        <h3 className="font-[family-name:var(--font-display)] text-[17px] font-extrabold leading-snug">{item.name}</h3>
-        <p className="mt-1 line-clamp-3 flex-1 text-sm leading-relaxed text-[var(--dim)]">{item.description}</p>
+        <h3 className="font-[family-name:var(--font-display)] text-[17px] font-extrabold leading-snug">{name}</h3>
+        <p className="mt-1 line-clamp-3 flex-1 text-sm leading-relaxed text-[var(--dim)]">{displayDescription(item.description)}</p>
         <div className="mt-2.5 flex items-end justify-between gap-3">
-          <p>
-            {promo && <span className="block text-sm text-[var(--dim)] line-through">{brl(item.priceCents)}</span>}
-            <span className="text-lg font-extrabold text-[var(--accent)]">
-              {priceOf(item) > 0 ? brl(priceOf(item)) : "Consulte"}
-            </span>
-          </p>
-          {item.available && (qty === 0 ? (
-            <button type="button" onClick={() => onQty(1)} aria-label={`Adicionar ${item.name} ao pedido`}
-              className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[var(--accent)] text-[var(--on-accent)]"><FlatIcon name="plus" className="h-5 w-5" /></button>
+          {unpriced ? (
+            <p>
+              <span className="inline-block rounded-full bg-[#fef3c7] px-2.5 py-1 text-[13px] font-extrabold text-[#92400e]">
+                Preço a confirmar
+              </span>
+              <span className="mt-1 block text-xs font-semibold leading-snug text-[var(--dim)]">
+                A loja confirma o valor antes do preparo
+              </span>
+            </p>
           ) : (
-            <div className="flex shrink-0 items-center gap-1" role="group" aria-label={`Quantidade de ${item.name}`}>
-              <button type="button" aria-label={`Diminuir ${item.name}`} onClick={() => onQty(qty - 1)}
-                className="grid h-10 w-10 place-items-center rounded-full border border-[var(--border)]"><FlatIcon name="minus" className="h-5 w-5" /></button>
-              <span className="w-7 text-center font-extrabold" aria-live="polite">{qty}</span>
-              <button type="button" aria-label={`Aumentar ${item.name}`} onClick={() => onQty(qty + 1)}
-                className="grid h-10 w-10 place-items-center rounded-full bg-[var(--accent)] text-[var(--on-accent)]"><FlatIcon name="plus" className="h-5 w-5" /></button>
+            <p>
+              {promo && <span className="block text-sm text-[var(--dim)] line-through">{brl(item.priceCents)}</span>}
+              <span className="text-lg font-extrabold text-[var(--accent)]">{brl(priceOf(item))}</span>
+            </p>
+          )}
+          {item.available && (qty === 0 ? (
+            <button type="button" onClick={() => add(1)} aria-label={`Adicionar ${name} ao pedido`}
+              className={`grid h-11 w-11 shrink-0 place-items-center rounded-full text-white transition-transform duration-200 ${justAdded ? "scale-110 bg-[var(--green)]" : "bg-[var(--accent)]"}`}>
+              <FlatIcon name={justAdded ? "check" : "plus"} className="h-5 w-5" />
+            </button>
+          ) : (
+            <div className="flex shrink-0 items-center gap-1" role="group" aria-label={`Quantidade de ${name}`}>
+              <button type="button" aria-label={`Diminuir ${name}`} onClick={() => onQty(qty - 1)}
+                className="grid h-11 w-11 place-items-center rounded-full border border-[var(--border)]"><FlatIcon name="minus" className="h-5 w-5" /></button>
+              <span className={`w-7 text-center font-extrabold transition-transform duration-200 ${justAdded ? "scale-125 text-[var(--green)]" : ""}`} aria-live="polite">{qty}</span>
+              <button type="button" aria-label={`Aumentar ${name}`} onClick={() => add(qty + 1)}
+                className={`grid h-11 w-11 place-items-center rounded-full text-white transition-transform duration-200 ${justAdded ? "scale-110 bg-[var(--green)]" : "bg-[var(--accent)]"}`}>
+                <FlatIcon name={justAdded ? "check" : "plus"} className="h-5 w-5" />
+              </button>
             </div>
           ))}
         </div>
@@ -957,6 +1134,12 @@ function CheckoutSheet({ settings, entries, subtotal, onQty, onClose, onPlaced, 
   const [obs, setObs] = useState("");
   const [error, setError] = useState("");
   const [placed, setPlaced] = useState<PlacedOrder | null>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  // A confirmação sempre abre no topo: check, número do pedido e prazo primeiro.
+  useEffect(() => {
+    if (placed) scrollRef.current?.scrollTo({ top: 0 });
+  }, [placed]);
+  const storeStatus = openStatus(settings.hours);
 
   const hasUnpriced = entries.some((e) => priceOf(e.item) === 0);
   const deliveryFee = fulfillment === "entrega" ? settings.deliveryFeeCents : 0;
@@ -999,15 +1182,15 @@ function CheckoutSheet({ settings, entries, subtotal, onQty, onClose, onPlaced, 
     place.mutate();
   };
 
-  const field = "mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 font-normal outline-none focus:border-[var(--accent)]";
+  const field = "mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-3 font-normal outline-none placeholder:text-[#8a838d] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/25";
   const paymentOptions: { value: PaymentMethod; icon: IconName; title: string; detail: string; disabled?: boolean }[] = [
     {
       value: "pix",
       icon: "pix",
-      title: "Pix",
+      title: settings.hasPix ? "Pix" : "Pix — indisponível no momento",
       detail: settings.hasPix
         ? "Ao finalizar, geramos o código Pix copia e cola com o valor exato do pedido."
-        : "A loja ainda não cadastrou a chave Pix.",
+        : "A loja ainda não cadastrou a chave Pix, por isso esta opção está desligada. Pague na maquininha ou em dinheiro.",
       disabled: !settings.hasPix,
     },
     { value: "credito_maquininha", icon: "card", title: "Cartão de crédito", detail: "Somente na maquininha, na entrega ou retirada." },
@@ -1017,7 +1200,8 @@ function CheckoutSheet({ settings, entries, subtotal, onQty, onClose, onPlaced, 
 
   return (
     <div className="fixed inset-0 z-50 flex items-end bg-black/45 sm:items-center sm:justify-center" role="dialog" aria-modal="true" aria-label="Finalizar pedido">
-      <div className="max-h-[94dvh] w-full overflow-y-auto rounded-t-[28px] bg-white p-5 pb-safe sm:max-w-xl sm:rounded-[28px] sm:p-6">
+      <div className="flex max-h-[94dvh] w-full flex-col overflow-hidden rounded-t-[28px] bg-white sm:max-w-xl sm:rounded-[28px]">
+      <div ref={scrollRef} className="overflow-y-auto p-5 sm:p-6">
         {placed ? (
           <OrderConfirmation settings={settings} placed={placed} fulfillment={fulfillment}
             changeForCents={payment === "dinheiro" && changeFor.trim() ? toCents(changeFor) : null}
@@ -1029,8 +1213,14 @@ function CheckoutSheet({ settings, entries, subtotal, onQty, onClose, onPlaced, 
                 <DeliLogo short className="h-9" />
                 <h2 className="font-[family-name:var(--font-display)] text-2xl font-extrabold tracking-tight">Finalizar pedido</h2>
               </div>
-              <button type="button" onClick={onClose} aria-label="Fechar pedido" className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-[var(--border)]"><FlatIcon name="x" className="h-5 w-5" /></button>
+              <button type="button" onClick={onClose} aria-label="Fechar pedido" className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-[var(--border)]"><FlatIcon name="x" className="h-5 w-5" /></button>
             </div>
+            {storeStatus && !storeStatus.open && (
+              <p role="status" className="mt-4 rounded-2xl bg-[#fef3c7] p-4 text-sm font-semibold leading-relaxed text-[#92400e]">
+                A loja está fechada agora ({storeStatus.label.replace("Fechado agora · ", "")}). Você pode montar
+                o pedido, mas o preparo começa no horário de funcionamento: {settings.hours}.
+              </p>
+            )}
             {entries.length === 0 ? (
               <p className="py-8 text-center text-[var(--dim)]">Seu pedido está vazio. Adicione uma pizza do cardápio.</p>
             ) : (
@@ -1039,29 +1229,33 @@ function CheckoutSheet({ settings, entries, subtotal, onQty, onClose, onPlaced, 
                   {entries.map(({ item, qty }) => (
                     <li key={item.id} className="flex items-center gap-3 py-3">
                       <div className="min-w-0 flex-1">
-                        <p className="truncate font-semibold">{item.name}</p>
-                        <p className="text-sm text-[var(--dim)]">{priceOf(item) > 0 ? brl(priceOf(item) * qty) : "Valor a confirmar com a loja"}</p>
+                        <p className="truncate font-semibold">{displayName(item.name)}</p>
+                        {priceOf(item) > 0 ? (
+                          <p className="text-sm text-[var(--dim)]">{brl(priceOf(item) * qty)}</p>
+                        ) : (
+                          <p className="mt-0.5"><span className="inline-block rounded-full bg-[#fef3c7] px-2 py-0.5 text-xs font-extrabold text-[#92400e]">Preço a confirmar pela loja</span></p>
+                        )}
                       </div>
-                      <div className="flex items-center gap-1" role="group" aria-label={`Quantidade de ${item.name} no pedido`}>
-                        <button type="button" aria-label={`Diminuir ${item.name} no pedido`} onClick={() => onQty(item.id, qty - 1)} className="grid h-9 w-9 place-items-center rounded-full border border-[var(--border)]"><FlatIcon name="minus" className="h-[18px] w-[18px]" /></button>
+                      <div className="flex items-center gap-1" role="group" aria-label={`Quantidade de ${displayName(item.name)} no pedido`}>
+                        <button type="button" aria-label={`Diminuir ${displayName(item.name)} no pedido`} onClick={() => onQty(item.id, qty - 1)} className="grid h-11 w-11 place-items-center rounded-full border border-[var(--border)]"><FlatIcon name="minus" className="h-[18px] w-[18px]" /></button>
                         <span className="w-7 text-center font-extrabold">{qty}</span>
-                        <button type="button" aria-label={`Aumentar ${item.name} no pedido`} onClick={() => onQty(item.id, qty + 1)} className="grid h-9 w-9 place-items-center rounded-full bg-[var(--accent)] text-[var(--on-accent)]"><FlatIcon name="plus" className="h-[18px] w-[18px]" /></button>
+                        <button type="button" aria-label={`Aumentar ${displayName(item.name)} no pedido`} onClick={() => onQty(item.id, qty + 1)} className="grid h-11 w-11 place-items-center rounded-full bg-[var(--accent)] text-[var(--on-accent)]"><FlatIcon name="plus" className="h-[18px] w-[18px]" /></button>
                       </div>
                     </li>
                   ))}
                 </ul>
 
-                <h3 className="mt-6 font-[family-name:var(--font-display)] text-xl font-bold">Seus dados</h3>
+                <h3 className="mt-7 font-[family-name:var(--font-display)] text-xl font-extrabold">1 · Seus dados</h3>
                 <div className="mt-3 grid gap-3 sm:grid-cols-2">
                   <label className="text-sm font-semibold">Nome
                     <input aria-label="Seu nome" {...FIELDS.placeOrder.customerName} value={name} onChange={(e) => setName(e.target.value)} placeholder="Como te chamamos?" className={field} />
                   </label>
                   <label className="text-sm font-semibold">Telefone (com DDD)
-                    <input aria-label="Seu telefone" {...FIELDS.placeOrder.customerPhone} value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" placeholder="(11) 99999-9999" className={field} />
+                    <input aria-label="Seu telefone" {...FIELDS.placeOrder.customerPhone} value={phone} onChange={(e) => setPhone(formatPhone(e.target.value))} inputMode="tel" autoComplete="tel" placeholder="(11) 99999-9999" className={field} />
                   </label>
                 </div>
 
-                <h3 className="mt-6 font-[family-name:var(--font-display)] text-xl font-bold">Entrega ou retirada?</h3>
+                <h3 className="mt-7 font-[family-name:var(--font-display)] text-xl font-extrabold">2 · Entrega ou retirada?</h3>
                 <div className="mt-3 flex gap-1.5" role="group" aria-label="Entrega ou retirada">
                   {([["entrega", "bike", "Entrega no endereço"], ["retirada", "store", "Retirar na loja"]] as const).map(([v, icon, label]) => (
                     <button key={v} type="button" aria-pressed={fulfillment === v} onClick={() => setFulfillment(v)}
@@ -1094,7 +1288,7 @@ function CheckoutSheet({ settings, entries, subtotal, onQty, onClose, onPlaced, 
                   </p>
                 )}
 
-                <h3 className="mt-6 font-[family-name:var(--font-display)] text-xl font-bold">Forma de pagamento</h3>
+                <h3 className="mt-7 font-[family-name:var(--font-display)] text-xl font-extrabold">3 · Forma de pagamento</h3>
                 <div className="mt-3 grid gap-2" role="radiogroup" aria-label="Forma de pagamento">
                   {paymentOptions.map((opt) => (
                     <button key={opt.value} type="button" role="radio" aria-checked={payment === opt.value}
@@ -1133,22 +1327,31 @@ function CheckoutSheet({ settings, entries, subtotal, onQty, onClose, onPlaced, 
                     <dd className="font-semibold">{deliveryFee > 0 ? brl(deliveryFee) : "Grátis"}</dd>
                   </div>
                   <div className="flex justify-between text-lg font-extrabold"><dt>Total{hasUnpriced ? " parcial" : ""}</dt><dd className="text-[var(--accent)]">{brl(total)}</dd></div>
-                  {hasUnpriced && <p className="text-xs text-[var(--dim)]">Itens “Consulte” têm o valor confirmado pela loja antes do preparo.</p>}
+                  {hasUnpriced && <p className="text-xs text-[var(--dim)]">Itens com preço a confirmar têm o valor fechado pela loja antes do preparo — nada é cobrado sem você saber.</p>}
                 </dl>
 
-                {error && <p role="alert" className="mt-4 rounded-2xl bg-[var(--accent)]/10 p-4 text-sm font-semibold text-[var(--accent)]">{error}</p>}
-                <button type="button" onClick={submit} disabled={place.isPending}
-                  className="mt-4 flex w-full items-center justify-center gap-2.5 rounded-2xl bg-[var(--accent)] px-6 py-4 text-lg font-extrabold text-[var(--on-accent)] disabled:opacity-60">
-                  <FlatIcon name="check" className="h-5 w-5" />
-                  {place.isPending ? "Enviando pedido…" : `Confirmar pedido · ${brl(total)}`}
-                </button>
-                <p className="mt-2 text-center text-xs text-[var(--dim)]">
-                  O pedido cai direto no painel da loja, que te manda a confirmação no WhatsApp. Você não precisa enviar mensagem nenhuma.
-                </p>
               </>
             )}
           </>
         )}
+      </div>
+      {!placed && entries.length > 0 && (
+        <div className="border-t border-[var(--border)] bg-white px-5 pb-safe pt-3 shadow-[0_-10px_24px_-18px_rgba(35,33,38,0.45)] sm:px-6">
+          {error && <p role="alert" className="mb-3 rounded-2xl bg-[var(--accent)]/10 p-3.5 text-sm font-semibold text-[var(--accent)]">{error}</p>}
+          <div className="mb-2.5 flex items-baseline justify-between gap-3">
+            <span className="text-sm font-bold text-[var(--dim)]">
+              Total{hasUnpriced ? " parcial" : ""}{fulfillment === "entrega" ? (deliveryFee > 0 ? ` (com taxa de ${brl(deliveryFee)})` : " (entrega grátis)") : " (retirada)"}
+              {hasUnpriced && <span className="block text-xs font-semibold text-[#92400e]">+ itens com preço a confirmar pela loja</span>}
+            </span>
+            <span className="font-[family-name:var(--font-display)] text-2xl font-extrabold text-[var(--accent)]">{brl(total)}</span>
+          </div>
+          <button type="button" onClick={submit} disabled={place.isPending}
+            className="mb-3 flex w-full items-center justify-center gap-2.5 rounded-2xl bg-[var(--accent)] px-6 py-4 text-lg font-extrabold text-[var(--on-accent)] disabled:opacity-60">
+            <FlatIcon name="check" className="h-5 w-5" />
+            {place.isPending ? "Enviando pedido…" : `Confirmar pedido · ${brl(total)}`}
+          </button>
+        </div>
+      )}
       </div>
     </div>
   );
@@ -1213,6 +1416,10 @@ function OrderConfirmation({ settings, placed, fulfillment, changeForCents, onCl
           {settings.name} já recebeu seu pedido no painel da loja.
           {fulfillment === "entrega" ? " Preparamos e levamos até o seu endereço." : " Avisamos quando estiver pronto para retirada."}
         </p>
+        <p className="mx-auto mt-4 flex max-w-md items-center justify-center gap-2 rounded-2xl bg-[var(--accent-soft)] px-4 py-3 text-sm font-extrabold text-[var(--accent-deep)]">
+          <FlatIcon name="clock" className="h-5 w-5" />
+          Prazo: a loja confirma o tempo exato na mensagem do seu WhatsApp.
+        </p>
       </div>
 
       <div className="mt-6">
@@ -1254,9 +1461,8 @@ function OrderConfirmation({ settings, placed, fulfillment, changeForCents, onCl
           <WhatsAppPreview message={customerMessage} label="Prévia da confirmação que a loja envia para o WhatsApp do cliente" />
         </div>
         <p className="mt-3 text-xs leading-relaxed text-[var(--dim)]">
-          Neste protótipo, a loja envia essa confirmação com um toque pelo painel do lojista. Na versão final,
-          com a API oficial do WhatsApp Business, ela chega automaticamente no seu WhatsApp assim que o pedido
-          é feito — e a loja recebe o aviso do novo pedido no WhatsApp dela, sem você precisar fazer nada.
+          Demonstração: aqui a loja envia com um toque pelo painel; na versão final, com a API oficial do
+          WhatsApp Business, a confirmação chega automaticamente.
         </p>
       </section>
 
@@ -1305,15 +1511,14 @@ function OrderConfirmation({ settings, placed, fulfillment, changeForCents, onCl
         </p>
       )}
 
-      <button type="button" onClick={onOpenKitchen}
-        className="mt-6 flex w-full items-center justify-center gap-2.5 rounded-2xl bg-[var(--accent)] px-6 py-4 font-extrabold text-white">
-        <FlatIcon name="chefHat" className="h-5 w-5" />
-        Ver este pedido na Cozinha (área da loja, demonstração)
-        <FlatIcon name="arrowRight" className="h-5 w-5" />
-      </button>
       <button type="button" onClick={onClose}
-        className="mt-3 w-full rounded-2xl border-2 border-[var(--accent)] bg-white px-6 py-4 font-extrabold text-[var(--accent)]">
+        className="mt-6 w-full rounded-2xl bg-[var(--accent)] px-6 py-4 text-lg font-extrabold text-white">
         Voltar ao cardápio
+      </button>
+      <button type="button" onClick={onOpenKitchen}
+        className="mx-auto mt-3 flex items-center gap-1.5 text-[13px] font-semibold text-[var(--dim)] underline-offset-4 hover:text-[var(--accent)] hover:underline">
+        <FlatIcon name="chefHat" className="h-4 w-4" />
+        Demonstração: ver este pedido na Cozinha
       </button>
     </div>
   );
@@ -1340,7 +1545,7 @@ function AccessScreen({ settings, initialRole, onBack, onEnter }: {
   const [password, setPassword] = useState(DEMO_LOGINS[initialRole].password);
   const [error, setError] = useState("");
   const demo = DEMO_LOGINS[role];
-  const field = "mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 font-normal outline-none focus:border-[var(--accent)]";
+  const field = "mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-3 font-normal outline-none placeholder:text-[#8a838d] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/25";
 
   const pickRole = (r: AccessRole) => {
     setRole(r);
@@ -1350,157 +1555,69 @@ function AccessScreen({ settings, initialRole, onBack, onEnter }: {
   };
 
   const submit = () => {
-    // Aceita qualquer um dos dois logins de demonstração e entra na área dele,
-    // mesmo que a outra porta esteja selecionada.
     const u = user.trim().toLowerCase();
-    const p = password.trim().toLowerCase();
+    const pw = password.trim().toLowerCase();
     const match = (Object.keys(DEMO_LOGINS) as AccessRole[])
-      .find((r) => DEMO_LOGINS[r].user === u && DEMO_LOGINS[r].password === p);
+      .find((r) => DEMO_LOGINS[r].user === u && DEMO_LOGINS[r].password === pw);
     if (match) {
       setError("");
       onEnter(match);
     } else {
-      setError(`Usuário ou senha incorretos. Na demonstração: Admin é usuário “${DEMO_LOGINS.admin.user}” e senha “${DEMO_LOGINS.admin.password}”; Cozinha é usuário “${DEMO_LOGINS.cozinha.user}” e senha “${DEMO_LOGINS.cozinha.password}”. Ou toque em “Entrar direto” numa das portas acima.`);
+      setError("Usuário ou senha incorretos. Confira o perfil escolhido e tente de novo.");
     }
   };
 
-  const doors: { role: AccessRole; title: string; who: string; can: string; cannot: string; link: string }[] = [
+  const profiles: { role: AccessRole; icon: IconName; title: string; detail: string }[] = [
     {
-      role: "admin",
-      title: "Admin — dono da loja",
-      who: "Somente o dono, com login de administrador.",
-      can: "Editar preços e cardápio, configurações da loja, chave Pix e dashboard de vendas do dia e do mês.",
-      cannot: "A equipe não tem acesso a esta área.",
-      link: "/admin",
+      role: "admin", icon: "shield", title: "Admin — dono da loja",
+      detail: "Preços, cardápio, configurações, chave Pix e dashboard de vendas.",
     },
     {
-      role: "cozinha",
-      title: "Cozinha e atendente",
-      who: "Equipe da cozinha e do balcão, com login operacional.",
-      can: "Ver a fila de pedidos, ouvir o alerta de pedido novo e avançar o status na timeline colorida.",
-      cannot: "Sem preços do cardápio, sem dashboard de vendas e sem chave Pix.",
-      link: "/cozinha",
+      role: "cozinha", icon: "chefHat", title: "Cozinha e atendente",
+      detail: "Só a fila de pedidos e o avanço de status, com som de alerta.",
     },
   ];
 
   return (
-    <div className="mx-auto w-full max-w-4xl px-4 pb-16 sm:px-6">
+    <div className="mx-auto w-full max-w-xl px-4 pb-16 sm:px-6">
       <SafeAreaTopScrim backgroundColor="var(--bg)" />
       <header className="mt-4 rounded-3xl bg-[var(--accent)] p-5 text-white sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <DeliLogo variant="plain" className="h-16" />
-          <button type="button" onClick={onBack} className="rounded-full bg-white px-5 py-2.5 font-extrabold text-[var(--accent-deep)]">Ver cardápio do cliente</button>
+        <div className="flex items-center justify-between gap-3">
+          <DeliLogo variant="plain" className="h-12" />
+          <button type="button" onClick={onBack} className="rounded-full bg-white px-4 py-2.5 text-sm font-extrabold text-[var(--accent-deep)]">Ver cardápio</button>
         </div>
         <div className="mt-4 flex items-center gap-3">
           <StoreAvatar settings={settings} className="h-14 w-14 shrink-0 text-xl" />
-          <div>
-            <h1 className="font-[family-name:var(--font-display)] text-3xl font-extrabold tracking-tight">Acesso da loja</h1>
-            <p className="text-sm text-white/85">{settings.name} · sistema interno, separado do cardápio do cliente</p>
+          <div className="min-w-0">
+            <h1 className="font-[family-name:var(--font-display)] text-[26px] font-extrabold leading-tight tracking-tight">Acesso da loja</h1>
+            <p className="truncate text-sm text-white/85">{settings.name}</p>
           </div>
         </div>
       </header>
 
-      <section aria-label="Como os acessos se separam" className="mt-4 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5">
-        <h2 className="font-[family-name:var(--font-display)] text-xl font-bold">Um sistema, três portas de entrada</h2>
-        <ol className="mt-4 grid gap-3 text-sm sm:grid-cols-3">
-          <li className="rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4">
-            <p className="flex items-center gap-2 font-extrabold">
-              <span aria-hidden className="grid h-8 w-8 place-items-center rounded-full bg-[var(--accent-soft)] text-[var(--accent)]">
-                <FlatIcon name="bag" className="h-[18px] w-[18px]" />
-              </span>
-              Cliente final
-            </p>
-            <p className="mt-1 font-mono text-xs text-[var(--dim)]">link do cardápio</p>
-            <p className="mt-2 leading-relaxed text-[var(--dim)]">Só vê o cardápio, faz o pedido e paga. Não conhece os links internos.</p>
-          </li>
-          <li>
-            <button type="button" onClick={() => onEnter("admin")} aria-label="Entrar no Admin do dono (demonstração)"
-              className="block h-full w-full rounded-2xl border-2 border-[var(--accent-deep)] bg-[var(--accent-soft)] p-4 text-left">
-              <span className="flex items-center gap-2 font-extrabold text-[var(--accent-deep)]">
-                <span aria-hidden className="grid h-8 w-8 place-items-center rounded-full bg-[var(--accent)] text-white">
-                  <FlatIcon name="shield" className="h-[18px] w-[18px]" />
-                </span>
-                Dono · Admin
-              </span>
-              <span className="mt-1 block font-mono text-xs text-[var(--accent-deep)]">…/admin</span>
-              <span className="mt-2 block leading-relaxed text-[var(--accent-deep)]">Preços, cardápio, configurações e dashboard de vendas.</span>
-              <span className="mt-2 flex items-center gap-1.5 font-extrabold text-[var(--accent)] underline">Toque para entrar <FlatIcon name="arrowRight" className="h-4 w-4" /></span>
-            </button>
-          </li>
-          <li>
-            <button type="button" onClick={() => onEnter("cozinha")} aria-label="Entrar na Cozinha e atendente (demonstração)"
-              className="block h-full w-full rounded-2xl border-2 border-[var(--accent)] bg-[var(--surface)] p-4 text-left">
-              <span className="flex items-center gap-2 font-extrabold text-[var(--accent)]">
-                <span aria-hidden className="grid h-8 w-8 place-items-center rounded-full bg-[var(--accent-soft)] text-[var(--accent)]">
-                  <FlatIcon name="chefHat" className="h-[18px] w-[18px]" />
-                </span>
-                Cozinha e atendente
-              </span>
-              <span className="mt-1 block font-mono text-xs text-[var(--accent)]">…/cozinha</span>
-              <span className="mt-2 block leading-relaxed text-[var(--dim)]">Fila de pedidos e avanço de status, com som de alerta.</span>
-              <span className="mt-2 flex items-center gap-1.5 font-extrabold text-[var(--accent)] underline">Toque para entrar <FlatIcon name="arrowRight" className="h-4 w-4" /></span>
-            </button>
-          </li>
-        </ol>
-        <p className="mt-4 text-sm leading-relaxed text-[var(--dim)]">
-          Na versão final, hospedada na Hostinger, cada porta é um link separado no navegador — nada para instalar
-          na loja. O dono entra por <strong className="text-[var(--text)]">/admin</strong> e a equipe por{" "}
-          <strong className="text-[var(--text)]">/cozinha</strong>, com login real verificado no servidor.
-          Neste protótipo os dois acessos são simulados nesta tela, com as senhas de demonstração abaixo.
-        </p>
-      </section>
-
-      <div className="mt-4 grid gap-4 sm:grid-cols-2" role="group" aria-label="Escolher tipo de acesso">
-        {doors.map((d) => (
-          <div key={d.role}
-            className={`rounded-3xl border-2 bg-[var(--surface)] p-5 ${role === d.role ? "border-[var(--accent)]" : "border-[var(--border)]"}`}>
-            <button type="button"
-              aria-label={`Entrar ${d.role === "admin" ? "no Admin" : "na Cozinha"} (demonstração)`}
-              onClick={() => onEnter(d.role)}
-              className="block w-full text-left">
-              <span className="flex items-center justify-between gap-2">
-                <span className="font-[family-name:var(--font-display)] text-xl font-bold">{d.title}</span>
-                <span className="rounded-full bg-[var(--accent)] px-2.5 py-1 font-mono text-xs font-bold text-white">{d.link}</span>
-              </span>
-              <span className="mt-1 block text-sm font-semibold">{d.who}</span>
-              <span className="mt-2 block text-sm leading-relaxed text-[var(--dim)]">{d.can}</span>
-              <span className="mt-1 block text-sm font-semibold text-[var(--accent)]">{d.cannot}</span>
-            </button>
-            <button type="button" onClick={() => onEnter(d.role)}
-              aria-label={`Entrar direto ${d.role === "admin" ? "no Admin" : "na Cozinha"} (demonstração)`}
-              className="mt-4 flex w-full items-center justify-center gap-2 rounded-full bg-[var(--accent)] px-5 py-3 font-extrabold text-white">
-              <FlatIcon name={d.role === "admin" ? "shield" : "chefHat"} className="h-[18px] w-[18px]" />
-              Entrar direto {d.role === "admin" ? "no Admin" : "na Cozinha"}
-              <FlatIcon name="arrowRight" className="h-[18px] w-[18px]" />
-            </button>
-          </div>
-        ))}
-      </div>
-
-      <form className="mx-auto mt-4 max-w-md rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5"
+      <form className="mt-4 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6"
         onSubmit={(e) => { e.preventDefault(); submit(); }}>
-        <h2 className="font-[family-name:var(--font-display)] text-2xl font-bold">
-          Entrar como {role === "admin" ? "Admin (dono)" : "Cozinha / atendente"}
-        </h2>
-        <div className="mt-3 grid grid-cols-2 gap-2" role="group" aria-label="Escolher área do login">
-          <button type="button" aria-pressed={role === "admin"} onClick={() => pickRole("admin")}
-            className={`rounded-full px-4 py-2.5 text-sm font-extrabold ${role === "admin" ? "bg-[var(--accent)] text-white" : "border-2 border-[var(--accent)] text-[var(--accent)]"}`}>
-            Admin (dono)
-          </button>
-          <button type="button" aria-pressed={role === "cozinha"} onClick={() => pickRole("cozinha")}
-            className={`rounded-full px-4 py-2.5 text-sm font-extrabold ${role === "cozinha" ? "bg-[var(--accent)] text-white" : "border-2 border-[var(--accent)] text-[var(--accent)]"}`}>
-            Cozinha / atendente
-          </button>
+        <h2 className="font-[family-name:var(--font-display)] text-xl font-extrabold">Quem está entrando?</h2>
+        <div className="mt-3 grid gap-2.5" role="radiogroup" aria-label="Escolher perfil de acesso">
+          {profiles.map((p) => (
+            <button key={p.role} type="button" role="radio" aria-checked={role === p.role}
+              onClick={() => pickRole(p.role)}
+              className={`flex items-start gap-3 rounded-2xl border-2 p-4 text-left ${role === p.role ? "border-[var(--accent)] bg-[var(--accent-soft)]/50" : "border-[var(--border)]"}`}>
+              <span aria-hidden className={`grid h-11 w-11 shrink-0 place-items-center rounded-full ${role === p.role ? "bg-[var(--accent)] text-white" : "bg-[var(--accent-soft)] text-[var(--accent)]"}`}>
+                <FlatIcon name={p.icon} className="h-5 w-5" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block font-extrabold">{p.title}</span>
+                <span className="mt-0.5 block text-sm leading-relaxed text-[var(--dim)]">{p.detail}</span>
+              </span>
+              <span aria-hidden className={`mt-1 grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 ${role === p.role ? "border-[var(--accent)] bg-[var(--accent)] text-white" : "border-[var(--border)] text-transparent"}`}>
+                <FlatIcon name="check" className="h-3.5 w-3.5" />
+              </span>
+            </button>
+          ))}
         </div>
-        <div className="mt-3 rounded-2xl border border-dashed border-[var(--accent)]/40 bg-[var(--bg)] p-3.5 text-sm">
-          <p className="font-extrabold">Login de demonstração (para apresentação)</p>
-          <p className="mt-1">Usuário: <strong className="font-mono">{demo.user}</strong> · Senha: <strong className="font-mono">{demo.password}</strong></p>
-          <button type="button" className="mt-2 font-bold text-[var(--accent)] underline"
-            onClick={() => { setUser(demo.user); setPassword(demo.password); setError(""); }}>
-            Preencher com o login de demonstração
-          </button>
-        </div>
-        <label className="mt-4 block text-sm font-semibold">Usuário
+
+        <label className="mt-5 block text-sm font-semibold">Usuário
           <input aria-label="Usuário de acesso" value={user} onChange={(e) => setUser(e.target.value)}
             autoComplete="username" placeholder={demo.user} className={field} />
         </label>
@@ -1509,12 +1626,14 @@ function AccessScreen({ settings, initialRole, onBack, onEnter }: {
             autoComplete="current-password" placeholder="••••••" className={field} />
         </label>
         {error && <p role="alert" className="mt-3 rounded-2xl bg-[var(--accent)]/10 p-3.5 text-sm font-semibold text-[var(--accent)]">{error}</p>}
-        <button type="submit" className="mt-4 w-full rounded-full bg-[var(--accent)] px-6 py-3.5 font-extrabold text-[var(--on-accent)]">
+        <button type="submit" className="mt-4 w-full rounded-2xl bg-[var(--accent)] px-6 py-4 text-lg font-extrabold text-[var(--on-accent)]">
           Entrar {role === "admin" ? "no Admin" : "na Cozinha"}
         </button>
-        <p className="mt-3 text-xs leading-relaxed text-[var(--dim)]">
-          Protótipo: esta senha só simula a separação de acessos para apresentação. Na versão Hostinger, o login
-          é real, verificado no servidor, e cada loja cadastra o dono e a equipe dela.
+        <p className="mt-3 text-center text-xs leading-relaxed text-[var(--dim)]">
+          Demonstração: usuário <strong className="font-mono">{demo.user}</strong> · senha{" "}
+          <strong className="font-mono">{demo.password}</strong> (já preenchidos). Na versão final, cada
+          perfil entra pelo seu link — <span className="font-mono">/admin</span> e{" "}
+          <span className="font-mono">/cozinha</span> — com login real no servidor.
         </p>
       </form>
     </div>
@@ -1557,32 +1676,27 @@ function Kitchen({ settings, isOwner, onBack, onLogout }: {
   };
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-4 pb-16 sm:px-6">
+    <div className="mx-auto w-full max-w-7xl px-4 pb-16 sm:px-6">
       <SafeAreaTopScrim backgroundColor="var(--accent)" />
-      <header className="mt-4 rounded-3xl bg-[var(--accent)] p-5 text-white sm:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <DeliLogo variant="plain" className="h-16" />
-            <p className="mt-2 font-mono text-xs font-bold uppercase tracking-wide text-white/85">Acesso operacional · /cozinha</p>
-            <h1 className="mt-1 font-[family-name:var(--font-display)] text-3xl font-extrabold tracking-tight">Cozinha e atendente</h1>
-            <p className="mt-1 max-w-xl text-sm leading-relaxed text-white/85">
-              Fila de pedidos de {settings.name}: acompanhe cada pedido na timeline colorida e avance o status.
-              Esta tela não mostra preços do cardápio, dashboard de vendas nem chave Pix — isso fica só no Admin do dono.
-            </p>
+      <header className="mt-4 rounded-3xl bg-[var(--accent)] p-5 text-white">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-4">
+            <DeliLogo variant="plain" className="h-12" />
+            <div>
+              <h1 className="font-[family-name:var(--font-display)] text-2xl font-extrabold leading-tight tracking-tight">Cozinha e atendente</h1>
+              <p className="text-sm text-white/85">{settings.name} · fila de pedidos</p>
+            </div>
           </div>
           <div className="flex gap-2">
             <button type="button" onClick={onBack} className="rounded-full border border-white/40 px-4 py-2.5 text-sm font-bold text-white">Ver cardápio</button>
             <button type="button" onClick={onLogout} className="rounded-full bg-white px-4 py-2.5 text-sm font-extrabold text-[var(--accent-deep)]">Sair</button>
           </div>
         </div>
-        <div className="mt-4 rounded-2xl bg-white p-4 text-[var(--text)]">
-          <SoundControls soundOn={soundOn} onToggle={setSoundOn} />
-          <p className="mt-2 text-xs leading-relaxed text-[var(--dim)]">
-            Com o som ativado, um alerta toca quando um pedido novo chega nesta tela e um som diferente,
-            de conclusão, quando o pedido é finalizado (verde).
-          </p>
-        </div>
       </header>
+      {/* Som grande e fixo: numa cozinha barulhenta, o estado precisa ser óbvio. */}
+      <div className="sticky top-0 z-30 -mx-4 mt-3 border-b border-[var(--border)] bg-white/95 px-4 py-3 shadow-[0_10px_24px_-18px_rgba(35,33,38,0.45)] backdrop-blur sm:-mx-6 sm:px-6">
+        <SoundControls soundOn={soundOn} onToggle={setSoundOn} />
+      </div>
 
       {lastNewOrder && (
         <div role="alert" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-3xl border-2 p-4"
@@ -1609,7 +1723,6 @@ function Kitchen({ settings, isOwner, onBack, onLogout }: {
             <FlatIcon name="refresh" className="h-4 w-4" /> Atualizar
           </button>
         </div>
-        <div className="mt-3"><StatusLegend /></div>
         <div className="mt-4 flex flex-wrap gap-1.5" role="group" aria-label="Filtrar fila por status">
           <button type="button" aria-pressed={filter === "ativos"} onClick={() => setFilter("ativos")}
             className={`rounded-full px-3.5 py-1.5 text-sm font-bold ${filter === "ativos" ? "bg-[var(--accent)] text-white" : "border border-[var(--border)] text-[var(--dim)]"}`}>
@@ -1620,11 +1733,8 @@ function Kitchen({ settings, isOwner, onBack, onLogout }: {
             const count = orders.filter((o) => o.status === s).length;
             return (
               <button key={s} type="button" aria-pressed={filter === s} onClick={() => setFilter(s)}
-                className="flex items-center gap-1.5 rounded-full border-2 px-3.5 py-1.5 text-sm font-bold"
-                style={filter === s
-                  ? { backgroundColor: c.solid, borderColor: c.solid, color: "#ffffff" }
-                  : { backgroundColor: c.soft, borderColor: c.solid, color: c.text }}>
-                <FlatIcon name={STATUS_ICONS[s]} className="h-4 w-4" />
+                className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-bold ${filter === s ? "bg-[var(--accent)] text-white" : "border border-[var(--border)] text-[var(--dim)]"}`}>
+                <span aria-hidden className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: c.solid }} />
                 {STATUS_LABELS[s]} · {count}
               </button>
             );
@@ -1637,9 +1747,8 @@ function Kitchen({ settings, isOwner, onBack, onLogout }: {
 
         {!isOwner ? (
           <p className="mt-5 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-5 leading-relaxed text-[var(--dim)]">
-            Você entrou com o login operacional de demonstração. A fila real de pedidos, com nome, telefone e
-            endereço dos clientes, só é liberada para o dono do catálogo neste protótipo — na versão final da
-            Hostinger, o login da equipe é verificado no servidor e abre esta mesma fila no link /cozinha.
+            Demonstração: a fila real, com dados dos clientes, só abre para o dono neste protótipo. Na versão
+            final, o login da equipe é verificado no servidor e abre esta fila no link /cozinha.
           </p>
         ) : ordersQuery.isPending ? (
           <p className="py-10 text-center text-[var(--dim)]">Carregando a fila…</p>
@@ -1654,21 +1763,30 @@ function Kitchen({ settings, isOwner, onBack, onLogout }: {
               : "Nenhum pedido neste filtro. A cozinha está em dia."}
           </p>
         ) : (
-          <ul className="mt-5 grid gap-4 lg:grid-cols-2">
+          <ul className="mt-5 grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
             {visible.map((o) => {
               const c = STATUS_COLORS[o.status];
               const next = nextStatusOf(o);
               const isNew = lastNewOrder?.id === o.id;
               return (
-                <li key={o.id} className="overflow-hidden rounded-3xl border-2 bg-[var(--bg)]"
-                  style={{ borderColor: c.solid, boxShadow: isNew ? `0 0 0 4px ${c.soft}` : undefined }}>
+                <li key={o.id} className={`overflow-hidden rounded-3xl border border-[var(--border)] bg-[var(--bg)] ${isNew ? "new-order-pulse" : ""}`}
+                  style={{ boxShadow: isNew ? `0 0 0 4px ${c.soft}` : undefined }}>
                   <div className="h-2" style={{ backgroundColor: c.solid }} aria-hidden />
                   <div className="p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="font-[family-name:var(--font-display)] text-xl font-bold">
                         Pedido nº {o.id}
                         <span className="ml-2 text-sm font-semibold text-[var(--dim)]">
-                          {new Date(o.createdAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })} · {elapsed(o.createdAt)}
+                          {new Date(o.createdAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
+                        </span>
+                        <span className={`ml-2 inline-flex items-center gap-1 rounded-full px-2.5 py-1 align-middle text-[13px] font-extrabold ${
+                          Date.now() - o.createdAt > 40 * 60000
+                            ? "bg-[#fee2e2] text-[#991b1b]"
+                            : Date.now() - o.createdAt > 20 * 60000
+                              ? "bg-[#fef3c7] text-[#92400e]"
+                              : "bg-[var(--accent-soft)] text-[var(--accent-deep)]"
+                        }`}>
+                          <FlatIcon name="clock" className="h-4 w-4" /> esperando {elapsed(o.createdAt)}
                         </span>
                       </p>
                       <StatusBadge status={o.status} />
@@ -1786,7 +1904,7 @@ function Admin({ settings, items, isOwner, onBack, onLogout }: { settings: Setti
       badge: d.badge, imageKey: d.imageKey, imageUrl: d.imageUrl,
       available: d.available, featured: d.featured, sortOrder: d.sortOrder,
     }),
-    onSuccess: () => { setDraft(null); setNotice("Item salvo. O catálogo já está atualizado."); },
+    onSuccess: () => { setDraft(null); setNotice("Alteração salva. O catálogo já está atualizado."); },
     onError: (e) => setNotice(e.message),
     onSettled: invalidate,
   });
@@ -1835,7 +1953,7 @@ function Admin({ settings, items, isOwner, onBack, onLogout }: { settings: Setti
   });
 
   const visible = items.filter((i) => !adminSearch || norm(i.name).includes(norm(adminSearch)));
-  const field = "mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 font-normal outline-none focus:border-[var(--accent)]";
+  const field = "mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-3 font-normal outline-none placeholder:text-[#8a838d] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/25";
 
   const tabs = ([["pedidos", "dashboard", "Pedidos e vendas"], ["cardapio", "utensils", "Cardápio"], ["loja", "store", "Loja e pagamentos"]] as const);
   return (
@@ -1847,8 +1965,7 @@ function Admin({ settings, items, isOwner, onBack, onLogout }: { settings: Setti
           <p className="mt-3 font-mono text-xs font-bold uppercase tracking-wide text-white/85">Acesso do dono · /admin</p>
           <h1 className="mt-1 font-[family-name:var(--font-display)] text-2xl font-extrabold tracking-tight">Admin — dono da loja</h1>
           <p className="mt-1.5 text-sm leading-relaxed text-white/85">
-            Só o dono entra aqui: dashboard de vendas, preços e cardápio, configurações e chave Pix.
-            A cozinha e o atendente usam o acesso operacional separado (/cozinha), só com a fila de pedidos.
+            Dashboard de vendas, cardápio, configurações e chave Pix — só o dono.
           </p>
           <div className="mt-4 flex items-center gap-3">
             <StoreAvatar settings={settings} className="h-11 w-11 shrink-0 text-base" />
@@ -1878,40 +1995,160 @@ function Admin({ settings, items, isOwner, onBack, onLogout }: { settings: Setti
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-[family-name:var(--font-display)] text-2xl font-bold">Cardápio ({items.length} itens)</h2>
           <button type="button" onClick={() => setDraft(emptyDraft(items.length + 1))}
-            className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent)] px-5 py-2.5 font-bold text-[var(--on-accent)]">
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-[var(--accent)] px-5 py-2.5 font-bold text-[var(--on-accent)]">
             <FlatIcon name="plus" className="h-[18px] w-[18px]" /> Novo item
           </button>
         </div>
-        <input aria-label="Buscar item para editar" value={adminSearch} onChange={(e) => setAdminSearch(e.target.value)}
-          placeholder="Buscar item para editar…" className={`${field} mt-4`} />
+        <div className="relative mt-4">
+          <span aria-hidden className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[var(--dim)]">
+            <FlatIcon name="search" className="h-5 w-5" />
+          </span>
+          <input aria-label="Buscar item para editar" value={adminSearch} onChange={(e) => setAdminSearch(e.target.value)}
+            placeholder="Buscar item para editar…" className={`${field} mt-0 pl-11`} />
+        </div>
 
-        {draft && (
-          <form className="mt-5 grid gap-3 rounded-2xl border-2 border-[var(--accent)]/40 bg-[var(--bg)] p-4 sm:grid-cols-2"
+        {Array.from(new Set(visible.map((i) => i.category))).map((cat) => (
+          <div key={cat} className="mt-6">
+            <h3 className="flex items-baseline gap-2 font-[family-name:var(--font-display)] text-lg font-extrabold">
+              {cat}
+              <span className="text-sm font-semibold text-[var(--dim)]">
+                {visible.filter((i) => i.category === cat).length} itens
+              </span>
+            </h3>
+            <ul className="mt-2 divide-y divide-[var(--border)]">
+              {visible.filter((i) => i.category === cat).map((i) => {
+                const img = itemImage(i);
+                return (
+                  <li key={i.id} className="flex items-center gap-3 py-3">
+                    {img ? (
+                      <img src={img} alt="" className="h-14 w-14 shrink-0 rounded-xl object-cover" loading="lazy" />
+                    ) : (
+                      <span aria-hidden className="grid h-14 w-14 shrink-0 place-items-center rounded-xl bg-[var(--accent-soft)] font-[family-name:var(--font-display)] text-2xl font-black text-[var(--accent)]">
+                        {displayName(i.name).charAt(0)}
+                      </span>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-semibold">{displayName(i.name)}</p>
+                      <p className="text-sm text-[var(--dim)]">
+                        {priceOf(i) > 0 ? brl(priceOf(i)) : "Preço a confirmar"}
+                        {i.promoPriceCents != null ? ` (promo, de ${brl(i.priceCents)})` : ""}
+                        {!i.available && <span className="font-bold text-[var(--accent)]"> · esgotado hoje</span>}
+                      </p>
+                    </div>
+                    <button type="button" role="switch" aria-checked={i.available}
+                      aria-label={`${displayName(i.name)} disponível`}
+                      disabled={saveItem.isPending}
+                      onClick={() => saveItem.mutate({
+                        id: i.id, name: i.name, description: i.description, category: i.category,
+                        price: fromCents(i.priceCents), promoPrice: fromCents(i.promoPriceCents),
+                        badge: i.badge, imageKey: i.imageKey, imageUrl: i.imageUrl,
+                        available: !i.available, featured: i.featured, sortOrder: i.sortOrder,
+                      })}
+                      className={`relative h-8 w-14 shrink-0 rounded-full transition-colors ${i.available ? "bg-[var(--green)]" : "bg-[#d8d2da]"}`}>
+                      <span aria-hidden className={`absolute top-1 h-6 w-6 rounded-full bg-white transition-all ${i.available ? "left-7" : "left-1"}`} />
+                    </button>
+                    <span className="hidden w-20 text-xs font-bold text-[var(--dim)] sm:block">
+                      {i.available ? "Disponível" : "Esgotado"}
+                    </span>
+                    {confirmDelete === i.id ? (
+                      <span className="flex shrink-0 items-center gap-1.5">
+                        <button type="button" onClick={() => deleteItem.mutate(i.id)}
+                          aria-label={`Confirmar exclusão de ${displayName(i.name)}`}
+                          className="rounded-full bg-[var(--accent)] px-3.5 py-2 text-sm font-bold text-[var(--on-accent)]">Excluir mesmo</button>
+                        <button type="button" onClick={() => setConfirmDelete(null)}
+                          className="rounded-full border border-[var(--border)] px-3.5 py-2 text-sm font-semibold">Voltar</button>
+                      </span>
+                    ) : (
+                      <span className="flex shrink-0 items-center gap-1">
+                        <button type="button" aria-label={`Editar ${displayName(i.name)}`}
+                          onClick={() => setDraft({ id: i.id, name: displayName(i.name), description: displayDescription(i.description), category: i.category, price: fromCents(i.priceCents), promoPrice: fromCents(i.promoPriceCents), badge: norm(i.badge) === "8 fatias" ? "" : i.badge, imageKey: i.imageKey || (NAME_IMAGE_KEYS[norm(i.name)] ?? ""), imageUrl: i.imageUrl, available: i.available, featured: i.featured, sortOrder: i.sortOrder })}
+                          className="min-h-11 rounded-full border border-[var(--border)] px-4 py-2 text-sm font-bold">Editar</button>
+                        <button type="button" aria-label={`Excluir ${displayName(i.name)}`} onClick={() => setConfirmDelete(i.id)}
+                          className="min-h-11 rounded-full px-2.5 py-2 text-[13px] font-semibold text-[var(--dim)] hover:text-[var(--accent)]">Excluir</button>
+                      </span>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
+        {visible.length === 0 && <p className="py-8 text-center text-[var(--dim)]">Nenhum item com esse nome.</p>}
+      </section>
+      )}
+
+      {draft && (
+        <div className="fixed inset-0 z-50 flex items-end bg-black/45 sm:items-center sm:justify-center"
+          role="dialog" aria-modal="true" aria-label={draft.id ? `Editar ${draft.name}` : "Novo item"}>
+          <form className="max-h-[94dvh] w-full overflow-y-auto rounded-t-[28px] bg-white p-5 pb-safe sm:max-w-2xl sm:rounded-[28px] sm:p-6"
             onSubmit={(e) => { e.preventDefault(); if (!draft.name.trim()) { setNotice("Informe o nome do item."); return; } saveItem.mutate(draft); }}>
-            <h3 className="font-[family-name:var(--font-display)] text-xl font-bold sm:col-span-2">{draft.id ? `Editar: ${draft.name}` : "Novo item"}</h3>
-            <label className="text-sm font-semibold">Nome
-              <input aria-label="Nome do item" {...FIELDS.saveItem.name} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} className={field} placeholder="Ex.: Pizza de frango com catupiry" /></label>
-            <label className="text-sm font-semibold">Categoria
-              <input aria-label="Categoria do item" {...FIELDS.saveItem.category} value={draft.category} onChange={(e) => setDraft({ ...draft, category: e.target.value })} className={field} list="categorias" />
-              <datalist id="categorias">{Array.from(new Set(items.map((i) => i.category))).map((c) => <option key={c} value={c} />)}</datalist></label>
-            <label className="text-sm font-semibold sm:col-span-2">Descrição
-              <textarea aria-label="Descrição do item" {...FIELDS.saveItem.description} value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} rows={2} className={field} placeholder="Ingredientes e detalhes…" /></label>
-            <label className="text-sm font-semibold">Preço (R$) — vazio = “Consulte”
-              <input aria-label="Preço do item" value={draft.price} onChange={(e) => setDraft({ ...draft, price: e.target.value })} inputMode="decimal" className={field} placeholder="49,90" /></label>
-            <label className="text-sm font-semibold">Preço promocional (R$)
-              <input aria-label="Preço promocional do item" value={draft.promoPrice} onChange={(e) => setDraft({ ...draft, promoPrice: e.target.value })} inputMode="decimal" className={field} placeholder="44,90" /></label>
-            <label className="text-sm font-semibold">Selo (ex.: Promoção, 8 fatias)
-              <input aria-label="Selo do item" {...FIELDS.saveItem.badge} value={draft.badge} onChange={(e) => setDraft({ ...draft, badge: e.target.value })} className={field} /></label>
-            <label className="text-sm font-semibold">Foto do catálogo
-              <select aria-label="Foto do item" value={draft.imageKey} onChange={(e) => setDraft({ ...draft, imageKey: e.target.value })} className={field}>
-                {Object.entries(IMAGE_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-              </select></label>
-            <label className="text-sm font-semibold">Enviar foto própria
-              <input aria-label="Enviar foto do item" type="file" accept="image/jpeg,image/png,image/webp" className={field}
-                onChange={(e: ChangeEvent<HTMLInputElement>) => { const f = e.target.files?.[0]; if (f) upload.mutate(f); }} /></label>
-            <label className="text-sm font-semibold">…ou URL da foto
-              <input aria-label="URL da foto do item" {...FIELDS.saveItem.imageUrl} value={draft.imageUrl} onChange={(e) => setDraft({ ...draft, imageUrl: e.target.value })} className={field} placeholder="https://…" /></label>
-            <div className="flex flex-wrap items-center gap-5 sm:col-span-2">
+            <div className="flex items-center justify-between gap-3">
+              <h3 className="font-[family-name:var(--font-display)] text-2xl font-extrabold tracking-tight">
+                {draft.id ? `Editar: ${draft.name}` : "Novo item"}
+              </h3>
+              <button type="button" onClick={() => setDraft(null)} aria-label="Fechar edição"
+                className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-[var(--border)]">
+                <FlatIcon name="x" className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <label className="text-sm font-semibold">Nome
+                <input aria-label="Nome do item" {...FIELDS.saveItem.name} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} className={field} placeholder="Ex.: Pizza de frango com catupiry" /></label>
+              <label className="text-sm font-semibold">Categoria
+                <input aria-label="Categoria do item" {...FIELDS.saveItem.category} value={draft.category} onChange={(e) => setDraft({ ...draft, category: e.target.value })} className={field} list="categorias" />
+                <datalist id="categorias">{Array.from(new Set(items.map((i) => i.category))).map((c) => <option key={c} value={c} />)}</datalist></label>
+              <label className="text-sm font-semibold sm:col-span-2">Descrição
+                <textarea aria-label="Descrição do item" {...FIELDS.saveItem.description} value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} rows={2} className={field} placeholder="Ingredientes e detalhes…" /></label>
+              <label className="text-sm font-semibold">Preço (R$) — vazio = preço a confirmar
+                <input aria-label="Preço do item" value={draft.price} onChange={(e) => setDraft({ ...draft, price: e.target.value })} inputMode="decimal" className={field} placeholder="0,00" /></label>
+              <label className="text-sm font-semibold">Preço promocional (R$)
+                <input aria-label="Preço promocional do item" value={draft.promoPrice} onChange={(e) => setDraft({ ...draft, promoPrice: e.target.value })} inputMode="decimal" className={field} placeholder="0,00" /></label>
+              <label className="text-sm font-semibold sm:col-span-2">Selo de diferencial (ex.: Promoção do dia, Calzone grátis)
+                <input aria-label="Selo do item" {...FIELDS.saveItem.badge} value={draft.badge} onChange={(e) => setDraft({ ...draft, badge: e.target.value })} className={field} placeholder="Deixe vazio se não houver diferencial" /></label>
+            </div>
+
+            <fieldset className="mt-5 rounded-2xl border border-[var(--border)] p-4">
+              <legend className="px-1.5 text-sm font-extrabold">Foto do item</legend>
+              <div className="flex items-center gap-4">
+                {(draft.imageUrl || IMAGES[draft.imageKey]) ? (
+                  <img src={draft.imageUrl || IMAGES[draft.imageKey]} alt="Prévia da foto do item"
+                    className="h-24 w-24 shrink-0 rounded-2xl object-cover" />
+                ) : (
+                  <span aria-hidden className="grid h-24 w-24 shrink-0 place-items-center rounded-2xl bg-[var(--accent-soft)] font-[family-name:var(--font-display)] text-4xl font-black text-[var(--accent)]">
+                    {(draft.name || "?").charAt(0)}
+                  </span>
+                )}
+                <div className="min-w-0 flex-1">
+                  <label className="block text-sm font-semibold">Enviar foto própria (JPG, PNG ou WEBP)
+                    <input aria-label="Enviar foto do item" type="file" accept="image/jpeg,image/png,image/webp" className={field}
+                      onChange={(e: ChangeEvent<HTMLInputElement>) => { const f = e.target.files?.[0]; if (f) upload.mutate(f); e.target.value = ""; }} /></label>
+                  {upload.isPending && <p className="mt-1.5 text-sm font-semibold text-[var(--dim)]">Enviando foto…</p>}
+                  {draft.imageUrl && (
+                    <button type="button" onClick={() => setDraft({ ...draft, imageUrl: "" })}
+                      className="mt-1.5 text-sm font-bold text-[var(--accent)] underline">Remover foto enviada</button>
+                  )}
+                </div>
+              </div>
+              <p className="mt-4 text-sm font-semibold">…ou escolha uma foto do catálogo</p>
+              <div className="mt-2 grid grid-cols-5 gap-2 sm:grid-cols-8" role="group" aria-label="Fotos do catálogo">
+                {Object.entries(IMAGES).map(([k, src]) => (
+                  <button key={k} type="button" aria-pressed={!draft.imageUrl && draft.imageKey === k}
+                    aria-label={`Usar foto: ${IMAGE_LABELS[k] ?? k}`}
+                    title={IMAGE_LABELS[k] ?? k}
+                    onClick={() => setDraft({ ...draft, imageKey: k, imageUrl: "" })}
+                    className={`overflow-hidden rounded-xl border-[3px] ${!draft.imageUrl && draft.imageKey === k ? "border-[var(--accent)]" : "border-transparent"}`}>
+                    <img src={src} alt="" className="aspect-square w-full object-cover" loading="lazy" />
+                  </button>
+                ))}
+              </div>
+              <details className="mt-3">
+                <summary className="cursor-pointer text-sm font-bold text-[var(--dim)]">…ou colar o endereço (URL) de uma foto</summary>
+                <input aria-label="URL da foto do item" {...FIELDS.saveItem.imageUrl} value={draft.imageUrl}
+                  onChange={(e) => setDraft({ ...draft, imageUrl: e.target.value })} className={field} placeholder="https://…" />
+              </details>
+            </fieldset>
+
+            <div className="mt-4 flex flex-wrap items-center gap-5">
               <label className="flex items-center gap-2 text-sm font-semibold">
                 <input type="checkbox" checked={draft.available} onChange={(e) => setDraft({ ...draft, available: e.target.checked })} className="h-5 w-5 accent-[#c2184f]" />
                 Disponível (desmarque = esgotado)</label>
@@ -1919,41 +2156,15 @@ function Admin({ settings, items, isOwner, onBack, onLogout }: { settings: Setti
                 <input type="checkbox" checked={draft.featured} onChange={(e) => setDraft({ ...draft, featured: e.target.checked })} className="h-5 w-5 accent-[#c2184f]" />
                 Destaque</label>
             </div>
-            <div className="flex gap-2 sm:col-span-2">
-              <button type="submit" disabled={saveItem.isPending} className="rounded-full bg-[var(--accent)] px-6 py-3 font-bold text-[var(--on-accent)]">
+            <div className="mt-5 flex gap-2">
+              <button type="submit" disabled={saveItem.isPending}
+                className="min-h-12 flex-1 rounded-2xl bg-[var(--accent)] px-6 py-3.5 font-extrabold text-[var(--on-accent)] disabled:opacity-60">
                 {saveItem.isPending ? "Salvando…" : "Salvar item"}</button>
-              <button type="button" onClick={() => setDraft(null)} className="rounded-full border border-[var(--border)] px-6 py-3 font-semibold">Cancelar</button>
+              <button type="button" onClick={() => setDraft(null)}
+                className="min-h-12 rounded-2xl border border-[var(--border)] px-6 py-3.5 font-bold">Cancelar</button>
             </div>
           </form>
-        )}
-
-        <ul className="mt-4 divide-y divide-[var(--border)]">
-          {visible.map((i) => (
-            <li key={i.id} className="flex flex-wrap items-center gap-3 py-3">
-              <div className="min-w-0 flex-1">
-                <p className="font-semibold">{i.name} {!i.available && <span className="text-sm font-bold text-[var(--accent)]">(esgotado)</span>}</p>
-                <p className="text-sm text-[var(--dim)]">{i.category} · {priceOf(i) > 0 ? brl(priceOf(i)) : "Consulte"}{i.promoPriceCents != null ? ` (promo, de ${brl(i.priceCents)})` : ""}</p>
-              </div>
-              {confirmDelete === i.id ? (
-                <>
-                  <span className="text-sm font-semibold">Excluir mesmo?</span>
-                  <button type="button" onClick={() => deleteItem.mutate(i.id)} className="rounded-full bg-[var(--accent)] px-4 py-2 text-sm font-bold text-[var(--on-accent)]">Sim, excluir</button>
-                  <button type="button" onClick={() => setConfirmDelete(null)} className="rounded-full border border-[var(--border)] px-4 py-2 text-sm font-semibold">Voltar</button>
-                </>
-              ) : (
-                <>
-                  <button type="button" aria-label={`Editar ${i.name}`}
-                    onClick={() => setDraft({ id: i.id, name: i.name, description: i.description, category: i.category, price: fromCents(i.priceCents), promoPrice: fromCents(i.promoPriceCents), badge: i.badge, imageKey: i.imageKey, imageUrl: i.imageUrl, available: i.available, featured: i.featured, sortOrder: i.sortOrder })}
-                    className="rounded-full border border-[var(--border)] px-4 py-2 text-sm font-bold">Editar</button>
-                  <button type="button" aria-label={`Excluir ${i.name}`} onClick={() => setConfirmDelete(i.id)}
-                    className="rounded-full px-3 py-2 text-sm font-bold text-[var(--accent)]">Excluir</button>
-                </>
-              )}
-            </li>
-          ))}
-          {visible.length === 0 && <li className="py-6 text-center text-[var(--dim)]">Nenhum item com esse nome.</li>}
-        </ul>
-      </section>
+        </div>
       )}
 
       {tab === "loja" && (
@@ -2039,13 +2250,9 @@ function Admin({ settings, items, isOwner, onBack, onLogout }: { settings: Setti
           <div className="rounded-2xl border border-[#1fa855] bg-[var(--bg)] p-4 sm:col-span-2">
             <h3 className="font-[family-name:var(--font-display)] text-lg font-bold">Notificações no WhatsApp</h3>
             <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">
-              A cada pedido, o sistema monta duas mensagens: a confirmação
-              “Pedido realizado com sucesso” para o cliente e o aviso de novo pedido para a loja,
-              com itens, total, pagamento, endereço e dados do cliente. O cliente nunca manda mensagem
-              para a loja: o pedido cai no painel e é a loja que confirma. Neste protótipo o envio é com
-              um toque — em cada pedido do painel você envia a confirmação para o WhatsApp do cliente,
-              já preenchida. Na versão final, com a API
-              oficial do WhatsApp Business, as duas mensagens são enviadas 100% automaticamente, sem toque.
+              O cliente nunca manda mensagem para a loja: o pedido cai no painel e é a loja que confirma
+              no WhatsApp dele. Nesta demonstração o envio é com um toque, já preenchido; na versão final,
+              a API oficial do WhatsApp Business envia automaticamente.
             </p>
             <label className="mt-3 block text-sm font-semibold">WhatsApp de notificações da loja (recebe o aviso de novo pedido)
               <input aria-label="WhatsApp de notificações da loja" {...FIELDS.saveSettings.notificationWhatsapp}
@@ -2075,6 +2282,7 @@ function OrdersDashboard({ settings, isOwner }: { settings: Settings; isOwner: b
   const queryClient = useQueryClient();
   const [statusFilter, setStatusFilter] = useState<OrderStatus | "todos">("todos");
   const [soundOn, setSoundOn] = useState(false);
+  const [confirmCancel, setConfirmCancel] = useState<number | null>(null);
   const ordersQuery = useQuery({
     queryKey: ["orders"],
     queryFn: () => api.listOrders({}),
@@ -2163,13 +2371,8 @@ function OrdersDashboard({ settings, isOwner }: { settings: Settings; isOwner: b
   const storeWhatsApp = settings.notificationWhatsapp || settings.whatsapp;
   return (
     <div>
-      <section aria-label="Sons dos pedidos" className="mb-4 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5">
-        <h2 className="font-[family-name:var(--font-display)] text-xl font-bold">Sons dos pedidos</h2>
-        <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">
-          Um alerta toca quando um pedido novo chega e um som diferente, de conclusão, quando o pedido é
-          finalizado. A tela da cozinha (/cozinha) tem os mesmos sons para a equipe.
-        </p>
-        <div className="mt-3"><SoundControls soundOn={soundOn} onToggle={setSoundOn} /></div>
+      <div className="sticky top-0 z-30 -mx-1 mb-4 border-b border-[var(--border)] bg-white/95 px-1 py-3 shadow-[0_10px_24px_-18px_rgba(35,33,38,0.45)] backdrop-blur">
+        <SoundControls soundOn={soundOn} onToggle={setSoundOn} />
         {lastNewOrder && (
           <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 p-3.5"
             style={{ borderColor: STATUS_COLORS.recebido.solid, backgroundColor: STATUS_COLORS.recebido.soft, color: STATUS_COLORS.recebido.text }}>
@@ -2178,23 +2381,7 @@ function OrdersDashboard({ settings, isOwner }: { settings: Settings; isOwner: b
               style={{ backgroundColor: STATUS_COLORS.recebido.solid }}>Entendido</button>
           </div>
         )}
-      </section>
-      <section aria-label="Notificações no WhatsApp" className="mb-4 rounded-3xl border border-[#1fa855] bg-[var(--surface)] p-5">
-        <h2 className="font-[family-name:var(--font-display)] text-xl font-bold">Notificações no WhatsApp</h2>
-        <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">
-          {storeWhatsApp
-            ? <>O aviso de novo pedido vai para o WhatsApp <strong className="text-[var(--text)]">{storeWhatsApp}</strong>
-              {settings.notificationWhatsapp ? " (número de notificações cadastrado)" : " (WhatsApp principal da loja)"}.
-              Em cada pedido abaixo, o botão verde envia a confirmação “Pedido realizado com sucesso” para o
-              WhatsApp do cliente, com itens, total, pagamento, endereço e status já preenchidos.</>
-            : <>Cadastre o WhatsApp de notificações na aba “Loja e pagamentos” para receber o aviso de cada novo pedido.</>}
-        </p>
-        <p className="mt-2 text-xs leading-relaxed text-[var(--dim)]">
-          Neste protótipo o envio é com um toque, sem API conectada. Na versão final, com a API oficial do
-          WhatsApp Business, a confirmação para o cliente e o aviso para a loja são enviados 100%
-          automaticamente assim que o pedido é feito — sem toque nenhum.
-        </p>
-      </section>
+      </div>
       <section aria-label="Resumo de vendas" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         {kpis.map(([icon, label, value]) => (
           <div key={label} className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-4">
@@ -2254,7 +2441,6 @@ function OrdersDashboard({ settings, isOwner }: { settings: Settings; isOwner: b
             <FlatIcon name="refresh" className="h-4 w-4" /> Atualizar
           </button>
         </div>
-        <div className="mt-3"><StatusLegend /></div>
         <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="Filtrar pedidos por status">
           {(["todos", ...STATUS_FLOW, "cancelado"] as const).map((s) => {
             const count = s === "todos" ? orders.length : orders.filter((o) => o.status === s).length;
@@ -2269,11 +2455,8 @@ function OrdersDashboard({ settings, isOwner }: { settings: Settings; isOwner: b
             const c = STATUS_COLORS[s];
             return (
               <button key={s} type="button" aria-pressed={statusFilter === s} onClick={() => setStatusFilter(s)}
-                className="flex items-center gap-1.5 rounded-full border-2 px-3.5 py-1.5 text-sm font-bold"
-                style={statusFilter === s
-                  ? { backgroundColor: c.solid, borderColor: c.solid, color: "#ffffff" }
-                  : { backgroundColor: c.soft, borderColor: c.solid, color: c.text }}>
-                <FlatIcon name={STATUS_ICONS[s]} className="h-4 w-4" />
+                className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-bold ${statusFilter === s ? "bg-[var(--accent)] text-white" : "border border-[var(--border)] text-[var(--dim)]"}`}>
+                <span aria-hidden className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: c.solid }} />
                 {STATUS_LABELS[s]} · {count}
               </button>
             );
@@ -2292,7 +2475,7 @@ function OrdersDashboard({ settings, isOwner }: { settings: Settings; isOwner: b
               const next = nextStatusOf(o);
               const c = STATUS_COLORS[o.status];
               return (
-                <li key={o.id} className="overflow-hidden rounded-2xl border-2 bg-[var(--bg)]" style={{ borderColor: c.solid }}>
+                <li key={o.id} className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--bg)]">
                   <div className="h-2" style={{ backgroundColor: c.solid }} aria-hidden />
                   <div className="p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2320,7 +2503,7 @@ function OrdersDashboard({ settings, isOwner }: { settings: Settings; isOwner: b
                     {o.lines.map((l, i) => (
                       <li key={i} className="flex justify-between gap-3">
                         <span>{l.qty}x {l.name}</span>
-                        <span className="font-semibold">{l.unitPriceCents > 0 ? brl(l.unitPriceCents * l.qty) : "Consulte"}</span>
+                        <span className="font-semibold">{l.unitPriceCents > 0 ? brl(l.unitPriceCents * l.qty) : "a confirmar"}</span>
                       </li>
                     ))}
                   </ul>
@@ -2339,7 +2522,7 @@ function OrdersDashboard({ settings, isOwner }: { settings: Settings; isOwner: b
                     {next && (
                       <button type="button" disabled={updateStatus.isPending}
                         onClick={() => updateStatus.mutate({ orderId: o.id, status: next })}
-                        className="inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-extrabold text-white disabled:opacity-60"
+                        className="inline-flex min-h-11 items-center gap-2 rounded-full px-5 py-2.5 text-sm font-extrabold text-white disabled:opacity-60"
                         style={{ backgroundColor: STATUS_COLORS[next].solid }}>
                         <FlatIcon name={STATUS_ICONS[next]} className="h-4 w-4" />
                         Avançar: {STATUS_LABELS[next]}
@@ -2348,18 +2531,47 @@ function OrdersDashboard({ settings, isOwner }: { settings: Settings; isOwner: b
                     <a href={waLink(o.customerPhone, customerWhatsAppMessage(o, settings))}
                       target="_blank" rel="noreferrer"
                       aria-label={`Enviar confirmação do pedido ${o.id} no WhatsApp de ${o.customerName}`}
-                      className="inline-flex items-center gap-2 rounded-full bg-[#128c4b] px-4 py-2 text-sm font-bold text-white">
-                      <SocialIcon network="whatsapp" /> Enviar confirmação no WhatsApp do cliente
+                      className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[#128c4b] px-4 py-2.5 text-sm font-bold text-white">
+                      <SocialIcon network="whatsapp" /> WhatsApp do cliente
                     </a>
-                    <label className="text-sm font-semibold">Status
-                      <select aria-label={`Status do pedido ${o.id}`} value={o.status}
-                        onChange={(e) => updateStatus.mutate({ orderId: o.id, status: e.target.value as OrderStatus })}
-                        className="ml-2 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-2 font-semibold">
-                        {[...STATUS_FLOW, "cancelado" as const].map((s) => (
-                          <option key={s} value={s}>{STATUS_LABELS[s]}</option>
-                        ))}
-                      </select>
-                    </label>
+                    <details className="relative">
+                      <summary aria-label={`Mais ações do pedido ${o.id}`}
+                        className="inline-flex min-h-11 cursor-pointer list-none items-center rounded-full border border-[var(--border)] px-4 py-2.5 text-sm font-bold text-[var(--dim)]">
+                        Mais ações
+                      </summary>
+                      <div className="mt-2 flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3">
+                        <label className="text-sm font-semibold">Mudar status para
+                          <select aria-label={`Status do pedido ${o.id}`} value={o.status}
+                            onChange={(e) => updateStatus.mutate({ orderId: o.id, status: e.target.value as OrderStatus })}
+                            className="ml-2 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-2 font-semibold">
+                            {[...STATUS_FLOW, "cancelado" as const].map((st) => (
+                              <option key={st} value={st}>{STATUS_LABELS[st]}</option>
+                            ))}
+                          </select>
+                        </label>
+                        {o.status !== "cancelado" && o.status !== "concluido" && (
+                          confirmCancel === o.id ? (
+                            <>
+                              <button type="button" disabled={updateStatus.isPending}
+                                onClick={() => updateStatus.mutate({ orderId: o.id, status: "cancelado" })}
+                                className="rounded-full px-4 py-2 text-sm font-extrabold text-white disabled:opacity-60"
+                                style={{ backgroundColor: STATUS_COLORS.cancelado.solid }}>
+                                Confirmar cancelamento
+                              </button>
+                              <button type="button" onClick={() => setConfirmCancel(null)}
+                                className="rounded-full border border-[var(--border)] px-4 py-2 text-sm font-bold">Voltar</button>
+                            </>
+                          ) : (
+                            <button type="button" onClick={() => setConfirmCancel(o.id)}
+                              aria-label={`Cancelar pedido ${o.id}`}
+                              className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-sm font-bold"
+                              style={{ color: STATUS_COLORS.cancelado.solid }}>
+                              <FlatIcon name="x" className="h-4 w-4" /> Cancelar pedido
+                            </button>
+                          )
+                        )}
+                      </div>
+                    </details>
                   </div>
                   </div>
                 </li>
@@ -2370,6 +2582,20 @@ function OrdersDashboard({ settings, isOwner }: { settings: Settings; isOwner: b
         {updateStatus.error && (
           <p role="alert" className="mt-3 text-sm font-semibold text-[var(--accent)]">{updateStatus.error.message}</p>
         )}
+      </section>
+      <section aria-label="Notificações no WhatsApp" className="mt-4 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5">
+        <h2 className="flex items-center gap-2 font-[family-name:var(--font-display)] text-lg font-extrabold">
+          <span aria-hidden className="grid h-8 w-8 place-items-center rounded-full bg-[#128c4b] text-white"><SocialIcon network="whatsapp" /></span>
+          Notificações no WhatsApp
+        </h2>
+        <p className="mt-1.5 text-sm leading-relaxed text-[var(--dim)]">
+          {storeWhatsApp
+            ? <>Aviso de novo pedido para <strong className="text-[var(--text)]">{storeWhatsApp}</strong>
+              {settings.notificationWhatsapp ? " (número de notificações)" : " (WhatsApp principal)"}.
+              Em cada pedido, o botão verde envia a confirmação ao cliente já preenchida.</>
+            : <>Cadastre o WhatsApp de notificações na aba “Loja e pagamentos” para receber o aviso de cada novo pedido.</>}
+          {" "}Demonstração com um toque; na versão final, a API oficial do WhatsApp Business envia automaticamente.
+        </p>
       </section>
     </div>
   );

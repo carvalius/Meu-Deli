@@ -130,8 +130,18 @@ html { scroll-behavior: smooth; }
 body { font-family: var(--font-sans); background: #ffffff; }
 ::selection { background: var(--accent); color: #fff; }
 
+/* Alerta visual de pedido novo na Cozinha: pulso suave no cartão. */
+@keyframes new-order-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.015); }
+}
+.new-order-pulse {
+  animation: new-order-pulse 1.1s ease-in-out 4;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
+  .new-order-pulse { animation: none; }
 }
 
 @layer base {
