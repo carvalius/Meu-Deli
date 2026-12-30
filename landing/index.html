@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light">
 <link rel="icon" href="data:,">
 <title>meu deli — Catálogo digital com pedidos para a sua loja</title>
-<meta name="description" content="Catálogo digital próprio para pizzarias, restaurantes e lanchonetes: o cliente pede e paga dentro do catálogo, você edita preços e itens sozinho, Pix direto na sua chave sem taxa e mensalidade fixa de R$ 79,90.">
+<meta name="description" content="Catálogo digital próprio para pizzarias, restaurantes e lanchonetes: o cliente pede e paga dentro do catálogo, taxa de entrega calculada pelo CEP, login do cliente com Google, Pix direto na sua chave sem taxa e mensalidade fixa de R$ 79,90.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet">
@@ -51,7 +51,11 @@ h2 .hl{color:var(--rasp)}
 /* hero */
 .hero{background:#fff;color:var(--ink);position:relative}
 .hero-grid{display:grid;grid-template-columns:1.05fr .95fr;gap:40px;align-items:center;padding-top:68px}
-.hero-badge{display:inline-flex;align-items:center;gap:8px;background:var(--pale);border:1px solid var(--line);color:var(--rasp-deep);font-weight:800;font-size:13.5px;padding:8px 16px;border-radius:999px;margin-bottom:24px}
+.hero-badge{display:inline-flex;align-items:center;gap:8px;background:var(--pale);border:1px solid var(--line);color:var(--rasp-deep);font-weight:800;font-size:13.5px;line-height:1.3;padding:8px 16px;border-radius:999px;margin-bottom:24px;max-width:100%}
+.hero-badges{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:24px}
+.hero-badges .hero-badge{margin-bottom:0}
+.hero-badge.novo{background:var(--rasp);border-color:var(--rasp);color:#fff}
+.hero-badge.novo svg{width:15px;height:15px;flex:none}
 .hero h1{font-size:clamp(40px,5.6vw,68px);font-weight:900;line-height:1.05;letter-spacing:-1px}
 .hero-sub{font-size:clamp(16.5px,2vw,20px);font-weight:600;color:var(--muted);margin:24px 0 28px;max-width:560px}
 .hero-checks{display:flex;flex-wrap:wrap;gap:10px 22px;margin-bottom:36px;font-weight:800;font-size:15px}
@@ -174,14 +178,16 @@ button.pbox:focus-visible{outline:3px solid var(--rasp);outline-offset:6px;borde
 
 /* recursos */
 .feat{background:var(--pale-2)}
-.feat-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;margin-top:52px}
-.feat-card{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:28px;box-shadow:var(--shadow-sm);transition:transform .3s ease,box-shadow .3s ease}
+.feat-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:20px;margin-top:52px}
+.feat-card{position:relative;background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:26px;box-shadow:var(--shadow-sm);transition:transform .3s ease,box-shadow .3s ease}
+.feat-new{position:absolute;top:20px;right:20px;background:var(--rasp);color:#fff;font-weight:900;font-size:11.5px;letter-spacing:.07em;text-transform:uppercase;padding:5px 11px;border-radius:999px}
+.feat-card.is-new h3{padding-right:40px}
 .feat-card:hover{transform:translateY(-5px);box-shadow:var(--shadow)}
 .feat-ico{width:54px;height:54px;border-radius:16px;background:var(--pale);color:var(--rasp);display:grid;place-items:center;margin-bottom:18px}
 .feat-ico svg{width:27px;height:27px}
 .feat-card h3{font-size:19px;font-weight:900;margin-bottom:7px}
 .feat-card p{color:var(--muted);font-weight:600;font-size:15px}
-@media(max-width:980px){.feat-grid{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:1100px){.feat-grid{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:620px){.feat-grid{grid-template-columns:1fr}}
 
 /* bloco dividido cozinha */
@@ -301,7 +307,10 @@ footer{background:#fff;color:var(--ink);border-top:1px solid var(--line);padding
 <div class="hero">
   <div class="wrap hero-grid">
     <div>
-      <span class="hero-badge">Catálogo digital com pedidos · pizzarias, restaurantes e lanchonetes</span>
+      <div class="hero-badges">
+        <span class="hero-badge">Catálogo digital com pedidos · pizzarias, restaurantes e lanchonetes</span>
+        <span class="hero-badge novo"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4Z"/></svg>Novo · taxa de entrega por CEP + login Google</span>
+      </div>
       <h1>Seu cardápio, suas regras. <span class="hl">Sem pagar pra atualizar.</span></h1>
       <p class="hero-sub">No <strong>meu deli</strong>, o cliente monta o pedido e paga dentro do seu próprio catálogo — sem cair no seu WhatsApp de atendimento. E você muda preço, foto e texto sozinho, na hora que quiser.</p>
       <div class="hero-checks">
@@ -394,11 +403,11 @@ footer{background:#fff;color:var(--ink);border-top:1px solid var(--line);padding
       <div class="steps">
         <div class="step reveal">
           <div class="step-num">1</div>
-          <div><h3>O cliente abre o seu catálogo</h3><p>Num endereço próprio da sua loja, direto no navegador do celular — <b>sem baixar aplicativo</b> e sem criar conta em marketplace.</p></div>
+          <div><h3>O cliente abre o seu catálogo</h3><p>Num endereço próprio da sua loja, direto no navegador do celular — <b>sem baixar aplicativo</b>. Se quiser, ele entra com a conta Google e os dados ficam salvos pra próxima compra.</p></div>
         </div>
         <div class="step reveal d1">
           <div class="step-num">2</div>
-          <div><h3>Monta o pedido e escolhe como pagar</h3><p>Itens, observações, nome, telefone, endereço ou retirada. Pagamento: <b>Pix direto na sua chave</b>, cartão só na maquininha na entrega ou dinheiro com campo de troco.</p></div>
+          <div><h3>Monta o pedido e escolhe como pagar</h3><p>Itens, observações, nome, telefone, endereço ou retirada — <b>com a taxa de entrega calculada pelo CEP</b>, já somada no total. Pagamento: <b>Pix direto na sua chave</b>, cartão só na maquininha na entrega ou dinheiro com campo de troco.</p></div>
         </div>
         <div class="step reveal d2">
           <div class="step-num">3</div>
@@ -508,8 +517,21 @@ footer{background:#fff;color:var(--ink);border-top:1px solid var(--line);padding
     <div class="reveal">
       <span class="eyebrow">Recursos</span>
       <h2>Tudo que a sua loja precisa, <span class="hl">num sistema só</span></h2>
+      <p class="lead" style="margin-top:16px">Agora com <strong>taxa de entrega calculada pelo CEP</strong> e <strong>conta do cliente com login Google</strong>.</p>
     </div>
     <div class="feat-grid">
+      <div class="feat-card is-new reveal">
+        <span class="feat-new">Novo</span>
+        <div class="feat-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-5.5-7-11a7 7 0 0 1 14 0c0 5.5-7 11-7 11Z"/><circle cx="12" cy="10" r="2.8"/></svg></div>
+        <h3>Taxa de entrega pelo CEP</h3>
+        <p>Você cadastra o CEP da loja, a taxa base, o valor por km, a área máxima e o frete grátis acima de um valor. O cliente digita o CEP e a taxa entra no total na hora — fora da área, o sistema avisa e oferece retirada.</p>
+      </div>
+      <div class="feat-card is-new reveal d1">
+        <span class="feat-new">Novo</span>
+        <div class="feat-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg></div>
+        <h3>Conta do cliente com login Google</h3>
+        <p>O cliente entra com a conta Google e os dados e endereços ficam salvos. Na próxima compra, o checkout já vem preenchido e ele repete o pedido em segundos.</p>
+      </div>
       <div class="feat-card reveal">
         <div class="feat-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></div>
         <h3>Admin do dono</h3>
@@ -622,6 +644,7 @@ footer{background:#fff;color:var(--ink);border-top:1px solid var(--line);padding
         <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>Pix na sua chave sem taxa · cartão na maquininha · dinheiro com troco</li>
         <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>Admin do dono + fila da cozinha com sons e timeline</li>
         <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>Dashboard de pedidos e vendas e confirmação no WhatsApp</li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>Taxa de entrega calculada pelo CEP e conta do cliente com login Google</li>
       </ul>
       <a class="btn btn-rasp" href="https://wa.me/5511932188737?text=Ol%C3%A1!%20Quero%20uma%20apresenta%C3%A7%C3%A3o%20do%20Meu%20Deli%20para%20a%20minha%20loja." target="_blank" rel="noopener">Quero essa condição</a>
       <p class="price-demo">Prefere ver primeiro? <a href="https://meu-deli.onrender.com" target="_blank" rel="noopener">Abrir a demonstração</a></p>
@@ -656,6 +679,14 @@ footer{background:#fff;color:var(--ink);border-top:1px solid var(--line);padding
       <details class="reveal">
         <summary>A mensalidade aumenta se eu vender mais?</summary>
         <p>Não. São R$ 79,90 por mês, fixos, sem faixa por volume de pedidos e sem fidelidade. Seu mês forte não vira uma conta maior.</p>
+      </details>
+      <details class="reveal">
+        <summary>Como funciona a taxa de entrega?</summary>
+        <p>Você cadastra no Admin o CEP da loja, a taxa base, o valor por km, a distância máxima de entrega e, se quiser, frete grátis acima de um valor de pedido. O cliente digita o CEP dele e a taxa é calculada e somada ao total na hora. Se o endereço estiver fora da sua área, o sistema avisa e oferece a opção de retirada.</p>
+      </details>
+      <details class="reveal">
+        <summary>O cliente precisa criar conta para pedir?</summary>
+        <p>Ele pode entrar com a conta Google para deixar nome, telefone e endereços salvos. Assim, na próxima compra o checkout já vem preenchido e ele consegue repetir um pedido anterior em segundos.</p>
       </details>
     </div>
   </div>
