@@ -35,6 +35,11 @@ const settingsShape = z.object({
   facebook: z.string(),
   tiktok: z.string(),
   hasPix: z.boolean(),
+  storeCep: z.string(),
+  deliveryPerKmCents: z.number(),
+  deliveryMaxKm: z.number(),
+  freeDeliveryAboveCents: z.number(),
+  deliveryConfigIsExample: z.boolean(),
 });
 
 const paymentMethodShape = z.enum(["pix", "credito_maquininha", "debito_maquininha", "dinheiro"]);
@@ -65,6 +70,9 @@ const orderShape = z.object({
   hasUnpriced: z.boolean(),
   status: orderStatusShape,
   createdAt: z.number(),
+  addressCep: z.string(),
+  deliveryDistanceKm: z.number().nullable(),
+  deliveryFeeNote: z.string(),
 });
 
 /* Código Pix copia e cola (BR Code / EMV) com valor exato do pedido. */
@@ -121,6 +129,110 @@ const itemInput = z.object({
   featured: z.boolean(),
   sortOrder: z.number().int().min(0).max(9999),
 });
+
+/* ---- Taxa de entrega calculada pelo CEP ----
+   Protótipo sem geocodificação: a distância é ESTIMADA a partir dos CEPs
+   (prefixo de 5 dígitos + sufixo), de forma determinística — a mesma conta
+   roda no cliente (prévia em tempo real) e aqui (valor que vale no pedido).
+   Na versão final (Hostinger) entra a consulta real de CEP/distância. */
+const cepDigits = (raw: string) => raw.replace(/\D/g, "").slice(0, 8);
+const formatCep = (raw: string) => {
+  const d = cepDigits(raw);
+  return d.length === 8 ? `${d.slice(0, 5)}-${d.slice(5)}` : raw.trim();
+};
+
+/** Distância estimada em km entre dois CEPs; null se algum CEP for inválido. */
+function estimateKmByCep(storeCep: string, customerCep: string): number | null {
+  const a = cepDigits(storeCep);
+  const b = cepDigits(customerCep);
+  if (a.length !== 8 || b.length !== 8) return null;
+  const prefixDiff = Math.abs(Number(a.slice(0, 5)) - Number(b.slice(0, 5)));
+  const suffixDiff = Math.abs(Number(a.slice(5)) - Number(b.slice(5)));
+  const km = prefixDiff === 0
+    ? 0.7 + suffixDiff / 2000
+    : 0.9 + Math.sqrt(prefixDiff) * 0.85 + suffixDiff / 4000;
+  return Math.round(km * 10) / 10;
+}
+
+type DeliveryConfig = {
+  storeCep: string;
+  baseFeeCents: number;
+  perKmCents: number;
+  maxKm: number; // 0 = sem limite
+  freeAboveCents: number; // 0 = sem frete grátis
+  isExample: boolean;
+};
+
+/** Configuração vigente da entrega. Enquanto o lojista não cadastra o CEP da
+    loja no Admin, valem valores de EXEMPLO para demonstração (rotulados na
+    interface) — não são preços reais da loja. */
+function deliveryConfig(s: typeof schema.settings.$inferSelect): DeliveryConfig {
+  if (!cepDigits(s.storeCep)) {
+    return {
+      storeCep: "09400-000",
+      baseFeeCents: s.deliveryFeeCents > 0 ? s.deliveryFeeCents : 500,
+      perKmCents: 100,
+      maxKm: 12,
+      freeAboveCents: 12000,
+      isExample: true,
+    };
+  }
+  return {
+    storeCep: formatCep(s.storeCep),
+    baseFeeCents: s.deliveryFeeCents,
+    perKmCents: s.deliveryPerKmCents,
+    maxKm: s.deliveryMaxKmTenths / 10,
+    freeAboveCents: s.freeDeliveryAboveCents,
+    isExample: false,
+  };
+}
+
+const brlText = (cents: number) =>
+  (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const kmText = (km: number) => `${km.toFixed(1).replace(".", ",")} km`;
+
+type DeliveryQuote =
+  | { kind: "ok"; feeCents: number; distanceKm: number; note: string }
+  | { kind: "free"; feeCents: 0; distanceKm: number; note: string }
+  | { kind: "out_of_area"; feeCents: number; distanceKm: number; note: string }
+  | { kind: "fallback"; feeCents: number; distanceKm: null; note: string };
+
+/** Calcula a taxa de entrega para o CEP do cliente. Nunca trava o pedido:
+    se não der para estimar, cobra só a taxa base e avisa na nota. */
+function quoteDelivery(cfg: DeliveryConfig, customerCep: string, subtotalCents: number): DeliveryQuote {
+  const km = estimateKmByCep(cfg.storeCep, customerCep);
+  if (km === null) {
+    return {
+      kind: "fallback",
+      feeCents: cfg.baseFeeCents,
+      distanceKm: null,
+      note: `Não foi possível estimar a distância pelo CEP — aplicada só a taxa base de ${brlText(cfg.baseFeeCents)}.`,
+    };
+  }
+  const feeCents = Math.round((cfg.baseFeeCents + cfg.perKmCents * km) / 10) * 10;
+  if (cfg.maxKm > 0 && km > cfg.maxKm) {
+    return {
+      kind: "out_of_area",
+      feeCents,
+      distanceKm: km,
+      note: `Fora da área de entrega: distância estimada de ${kmText(km)} pelo CEP (máximo de ${kmText(cfg.maxKm)}).`,
+    };
+  }
+  if (cfg.freeAboveCents > 0 && subtotalCents >= cfg.freeAboveCents) {
+    return {
+      kind: "free",
+      feeCents: 0,
+      distanceKm: km,
+      note: `Frete grátis em pedidos a partir de ${brlText(cfg.freeAboveCents)} · distância estimada de ${kmText(km)} pelo CEP${cfg.isExample ? " — valores de exemplo desta demonstração" : ""}.`,
+    };
+  }
+  return {
+    kind: "ok",
+    feeCents,
+    distanceKm: km,
+    note: `Taxa base ${brlText(cfg.baseFeeCents)} + ${brlText(cfg.perKmCents)}/km × ${kmText(km)} (distância estimada pelo CEP)${cfg.isExample ? " — valores de exemplo desta demonstração" : ""}.`,
+  };
+}
 
 function requireOwner(ctx: Ctx) {
   if (!ctx.viewer || !ctx.viewer.isOwner) {
@@ -185,6 +297,10 @@ const seedSettings = {
   logoUrl: "",
   facebook: "",
   tiktok: "",
+  storeCep: "",
+  deliveryPerKmCents: 0,
+  deliveryMaxKmTenths: 0,
+  freeDeliveryAboveCents: 0,
 };
 
 export const Actions = {
@@ -201,17 +317,24 @@ export const Actions = {
       const [s] = await db.select().from(schema.settings).limit(1);
       const rows = await db.select().from(schema.items).orderBy(asc(schema.items.sortOrder), asc(schema.items.id));
       const isOwner = ctx.viewer ? ctx.viewer.isOwner : false;
+      const cfg = s ? deliveryConfig(s) : null;
       return {
-        settings: s
+        settings: s && cfg
           ? {
               name: s.name, tagline: s.tagline, announcement: s.announcement, address: s.address,
               whatsapp: s.whatsapp, instagram: s.instagram, hours: s.hours, about: s.about,
               // Chave Pix e número de notificações só para o dono; visitante só sabe se há Pix.
               pixKey: isOwner ? s.pixKey : "", pixReceiver: s.pixReceiver, pixCity: s.pixCity,
-              deliveryFeeCents: s.deliveryFeeCents,
+              // Taxa base vigente (a de exemplo enquanto o CEP da loja não é cadastrado).
+              deliveryFeeCents: cfg.baseFeeCents,
               notificationWhatsapp: isOwner ? s.notificationWhatsapp : "",
               logoUrl: s.logoUrl, facebook: s.facebook, tiktok: s.tiktok,
               hasPix: s.pixKey.trim().length > 0,
+              storeCep: cfg.storeCep,
+              deliveryPerKmCents: cfg.perKmCents,
+              deliveryMaxKm: cfg.maxKm,
+              freeDeliveryAboveCents: cfg.freeAboveCents,
+              deliveryConfigIsExample: cfg.isExample,
             }
           : null,
         items: rows.map((r) => ({
@@ -285,7 +408,7 @@ export const Actions = {
 
   saveSettings: defineAction({
     description: "Atualiza os textos e contatos da loja (área do lojista).",
-    request: settingsShape.omit({ hasPix: true }).extend({
+    request: settingsShape.omit({ hasPix: true, deliveryConfigIsExample: true }).extend({
       name: z.string().trim().min(1).max(80),
       tagline: z.string().trim().max(120),
       announcement: z.string().trim().max(200),
@@ -302,15 +425,22 @@ export const Actions = {
       logoUrl: z.string().trim().max(600),
       facebook: z.string().trim().max(200),
       tiktok: z.string().trim().max(200),
+      storeCep: z.string().trim().max(9),
+      deliveryPerKmCents: z.number().int().min(0).max(100000),
+      deliveryMaxKm: z.number().min(0).max(200),
+      freeDeliveryAboveCents: z.number().int().min(0).max(1000000),
     }),
     response: z.object({ ok: z.boolean() }),
     async handler(ctx, args) {
       requireOwner(ctx);
       const db = ctx.db<typeof schema>();
+      const { deliveryMaxKm, ...rest } = args;
       const values = {
-        ...args,
+        ...rest,
         whatsapp: args.whatsapp.replace(/\D/g, ""),
         notificationWhatsapp: args.notificationWhatsapp.replace(/\D/g, ""),
+        storeCep: formatCep(args.storeCep),
+        deliveryMaxKmTenths: Math.round(deliveryMaxKm * 10),
       };
       const [existing] = await db.select().from(schema.settings).limit(1);
       if (existing) await db.update(schema.settings).set(values).where(eq(schema.settings.id, 1));
@@ -366,6 +496,7 @@ export const Actions = {
       addressComplement: z.string().trim().max(80),
       addressNeighborhood: z.string().trim().max(80),
       addressReference: z.string().trim().max(120),
+      addressCep: z.string().trim().max(9),
       paymentMethod: paymentMethodShape,
       changeForCents: z.number().int().min(0).max(1000000).nullable(),
       notes: z.string().trim().max(300),
@@ -393,6 +524,9 @@ export const Actions = {
       addressComplement: z.string(),
       addressNeighborhood: z.string(),
       addressReference: z.string(),
+      addressCep: z.string(),
+      deliveryDistanceKm: z.number().nullable(),
+      deliveryFeeNote: z.string(),
       notes: z.string(),
       lines: z.array(orderLineShape),
       createdAt: z.number(),
@@ -428,7 +562,16 @@ export const Actions = {
       });
       const subtotalCents = lines.reduce((a, l) => a + l.unitPriceCents * l.qty, 0);
       const hasUnpriced = lines.some((l) => l.unitPriceCents === 0);
-      const deliveryFeeCents = args.fulfillment === "entrega" ? s.deliveryFeeCents : 0;
+      // Taxa calculada pelo CEP do cliente (base + valor por km), com frete
+      // grátis acima do valor configurado. Fora da área máxima, o pedido de
+      // entrega é recusado com orientação para retirada.
+      const quote = args.fulfillment === "entrega"
+        ? quoteDelivery(deliveryConfig(s), args.addressCep, subtotalCents)
+        : null;
+      if (quote && quote.kind === "out_of_area") {
+        throw new Error(`${quote.note} Escolha retirar na loja ou fale com a gente pelo WhatsApp.`);
+      }
+      const deliveryFeeCents = quote ? quote.feeCents : 0;
       const totalCents = subtotalCents + deliveryFeeCents;
       if (args.paymentMethod === "dinheiro" && args.changeForCents != null && args.changeForCents > 0 && args.changeForCents < totalCents) {
         throw new Error("O valor para troco é menor que o total do pedido.");
@@ -454,6 +597,9 @@ export const Actions = {
         deliveryFeeCents,
         totalCents,
         hasUnpriced: hasUnpriced ? 1 : 0,
+        addressCep: args.fulfillment === "entrega" ? formatCep(args.addressCep) : "",
+        deliveryDistanceKmTenths: quote && quote.distanceKm != null ? Math.round(quote.distanceKm * 10) : null,
+        deliveryFeeNote: quote ? quote.note : "",
         status: "recebido",
         createdAt: now,
         updatedAt: now,
@@ -481,6 +627,9 @@ export const Actions = {
         addressComplement: order.addressComplement,
         addressNeighborhood: order.addressNeighborhood,
         addressReference: order.addressReference,
+        addressCep: order.addressCep,
+        deliveryDistanceKm: quote ? quote.distanceKm : null,
+        deliveryFeeNote: quote ? quote.note : "",
         notes: args.notes,
         lines,
         createdAt: now,
@@ -539,6 +688,9 @@ export const Actions = {
           hasUnpriced: o.hasUnpriced === 1,
           status: o.status,
           createdAt: o.createdAt,
+          addressCep: o.addressCep,
+          deliveryDistanceKm: o.deliveryDistanceKmTenths != null ? o.deliveryDistanceKmTenths / 10 : null,
+          deliveryFeeNote: o.deliveryFeeNote,
         })),
       };
     },

@@ -1,14 +1,31 @@
-MEU DELI — ARQUIVOS DO SITE V4 (protótipo Espaço Di Roma)
+MEU DELI — ARQUIVOS DO SITE V5 (protótipo Espaço Di Roma)
 =========================================================================
 
-Versão atual com as fotos dos 33 itens do cardápio padronizadas (mesmo
-fundo claro, vista de cima, enquadramento e luz — incluindo promoções,
-rodízio, pizzas, doces, calzones e bebidas), a auditoria de
-layout/interface aplicada (cardápio, checkout, confirmação, Admin e
-Cozinha) e a correção do espaçamento dos campos de busca (a lupa não
-cobre mais o texto "Buscar no cardápio…"). A chave de dados locais foi
-atualizada (meu-deli-local-v3) para visitantes antigos receberem as
-fotos novas automaticamente.
+Versão atual com duas novidades sobre a V4:
+- TAXA DE ENTREGA CALCULADA PELO CEP: no checkout o cliente informa o CEP
+  e o sistema calcula a taxa na hora (taxa base + valor por km, com a
+  distância estimada entre o CEP da loja e o do cliente), somando no total
+  do pedido — inclusive no Pix — e aparecendo na confirmação, na Cozinha
+  e no Admin. O lojista configura no Admin: CEP da loja, taxa base, valor
+  por km, distância máxima de entrega e frete grátis acima de um valor
+  (com simulador de CEP). Fora da área máxima, o sistema avisa e oferece
+  retirada na loja (retirada nunca tem taxa). Enquanto o lojista não
+  cadastra o CEP da loja, valem VALORES DE EXEMPLO desta demonstração
+  (CEP 09400-000, base R$ 5,00 + R$ 1,00/km, até 12 km, frete grátis a
+  partir de R$ 120,00), rotulados como exemplo na interface — não são
+  preços reais da loja.
+- CONTA DO CLIENTE FINAL (Entrar com Google): botão no cardápio e no
+  checkout; nome, e-mail, telefone, endereços salvos (com CEP, já com a
+  taxa estimada de cada um) e histórico de pedidos ficam registrados,
+  o checkout abre pré-preenchido e dá para repetir um pedido. Nesta
+  versão pública a conta fica salva no navegador/aparelho da pessoa
+  (nunca pedimos a senha do Gmail); o login Google de verdade (OAuth),
+  sincronizando entre aparelhos, entra na versão final na Hostinger.
+
+Também mantém as fotos dos 33 itens padronizadas, a auditoria de layout e
+a correção dos campos de busca da V4. A chave de dados locais foi
+atualizada (meu-deli-local-v4) para visitantes antigos receberem a versão
+nova automaticamente.
 
 O QUE TEM NESTE ZIP
 -------------------
@@ -16,9 +33,9 @@ index.html          Página principal do site (abra esta)
 css/style.css       Estilos compilados (identidade meu deli: branco flat +
                     rosa-framboesa; fonte Nunito embutida no CSS)
 js/app.js           JavaScript do sistema já compilado
-js/local-backend.js Backend local da versão pública: faz o cardápio abrir
-                    já carregado, guardando os dados no navegador de cada
-                    visitante (ver "O QUE PRECISA DE BACKEND" abaixo)
+js/local-backend.js Backend local da versão pública: cardápio já carregado,
+                    taxa de entrega por CEP e conta do cliente funcionando
+                    100% no navegador (ver "O QUE PRECISA DE BACKEND")
 img/                Fotos de todos os itens do cardápio, foto do salão,
                     ícone do app e as 4 logos oficiais em PNG transparente
                     (meu deli e deli, branca e framboesa)
@@ -31,35 +48,42 @@ COMO ABRIR / HOSPEDAR A PARTE VISUAL
 ------------------------------------
 Suba o conteúdo desta pasta (index.html, css/, js/, img/, fontes/) para a
 hospedagem — por exemplo, a raiz do repositório no GitHub (que republica o
-site no Render) ou uma pasta/subdomínio na sua Hostinger — e acesse o
-endereço. O cardápio abre direto, já carregado. Para testar no computador,
-sirva a pasta com um servidor local simples (abrir o index.html direto do
-disco pode bloquear o JavaScript).
+site no Render; NÃO apague a pasta landing/ já publicada) ou uma
+pasta/subdomínio na sua Hostinger — e acesse o endereço. O cardápio abre
+direto, já carregado. Para testar no computador, sirva a pasta com um
+servidor local simples (abrir o index.html direto do disco pode bloquear
+o JavaScript).
 
 O QUE FUNCIONA SÓ COM ESTES ARQUIVOS
 ------------------------------------
-- O visual completo do sistema: cardápio com foto em todos os itens,
-  checkout, confirmação, tela de acesso, Admin e Cozinha, com a identidade
-  meu deli e as logos oficiais.
+- O visual completo: cardápio com foto em todos os itens, checkout com
+  taxa de entrega calculada pelo CEP, confirmação, conta do cliente
+  (Entrar com Google), tela de acesso, Admin (incl. configuração da taxa
+  de entrega) e Cozinha, na identidade meu deli com as logos oficiais.
 - Navegação entre as telas e montagem do pedido no navegador.
-- Pedidos, edições do Admin e status da Cozinha funcionando dentro do
-  navegador de cada visitante (backend local, js/local-backend.js).
+- Pedidos, edições do Admin, status da Cozinha e dados da conta do
+  cliente funcionando dentro do navegador de cada visitante
+  (backend local, js/local-backend.js).
 
 O QUE PRECISA DE BACKEND (NÃO RODA SÓ COM O ZIP)
 ------------------------------------------------
-Este zip sozinho NÃO roda o sistema completo. As funções abaixo dependem de
-um servidor com banco de dados central, que hoje roda no ambiente onde o
-protótipo foi criado e precisa ser implementado na Hostinger para valer:
+Este zip sozinho NÃO roda o sistema completo. As funções abaixo dependem
+de um servidor com banco de dados central, que hoje roda no ambiente onde
+o protótipo foi criado e precisa ser implementado na Hostinger para valer:
 - Sincronização real entre aparelhos: o pedido do cliente aparecer na
   Cozinha/Admin de outro aparelho, e as alterações do Admin valerem para
   todos os visitantes (hoje cada navegador guarda os próprios dados).
-- Dashboard de vendas com dados reais e acompanhamento do pedido pelo cliente.
+- Login Google real (OAuth) e conta do cliente sincronizada entre
+  aparelhos (hoje a conta fica neste aparelho).
+- Consulta real de CEP/distância para a taxa de entrega (hoje a distância
+  é estimada a partir dos CEPs, de forma determinística).
+- Dashboard de vendas com dados reais e acompanhamento do pedido.
 - Login real do dono/equipe. Os acessos atuais são só de demonstração —
   troque-os na versão real.
 - Confirmação do pedido pelo WhatsApp da loja para o cliente.
 
-Na pasta codigo-fonte/ estão as ações do servidor (server/src/actions.ts), o
-modelo de dados (server/src/schema.ts) e o SQL da estrutura do banco
+Na pasta codigo-fonte/ estão as ações do servidor (server/src/actions.ts),
+o modelo de dados (server/src/schema.ts) e o SQL da estrutura do banco
 (banco-de-dados/) como referência para essa implementação na Hostinger
 (um sistema único, um subdomínio por loja).
 
@@ -67,6 +91,8 @@ OBSERVAÇÕES
 -----------
 - Os dados da loja (Espaço Di Roma, produtos e preços) são do protótipo de
   demonstração. Calzones e bebidas estão sem preço público ("preço a
-  confirmar") até o lojista cadastrar os valores. Não há senhas reais,
-  chaves ou dados pessoais neste zip.
+  confirmar") até o lojista cadastrar os valores. A configuração de taxa
+  de entrega que abre no site é de EXEMPLO, rotulada na interface, até o
+  lojista cadastrar o CEP e os valores reais no Admin. Não há senhas
+  reais, chaves ou dados pessoais neste zip.
 - Rodapé do sistema: Copyright 2027© Agência Polari.

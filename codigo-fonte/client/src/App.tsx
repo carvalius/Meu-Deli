@@ -104,7 +104,7 @@ type IconName =
   | "mapPin" | "clock" | "bag" | "bike" | "store" | "card" | "banknote" | "pix"
   | "volume" | "bell" | "chefHat" | "receiptCheck" | "package" | "home"
   | "dashboard" | "utensils" | "sliders" | "shield" | "refresh" | "wallet"
-  | "chart" | "ticket" | "clipboard";
+  | "chart" | "ticket" | "clipboard" | "user" | "logOut" | "pencil" | "trash";
 
 const ICON_PATHS: Record<IconName, ReactNode> = {
   check: <path d="M4 12.5l5 5L20 6.5" />,
@@ -137,6 +137,10 @@ const ICON_PATHS: Record<IconName, ReactNode> = {
   chart: (<><path d="M3.5 20.5h17" /><path d="M6.5 20.5v-6M12 20.5v-11M17.5 20.5v-8" /></>),
   ticket: (<><path d="M3.5 9V7a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2v2a2.8 2.8 0 0 0 0 6v2a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-2a2.8 2.8 0 0 0 0-6z" /><path d="M13.5 5v2M13.5 11v2M13.5 17v2" /></>),
   clipboard: (<><rect x="6" y="4.5" width="12" height="17" rx="2" /><path d="M9.5 4.5a2.5 2.5 0 0 1 5 0M9.5 11h5M9.5 15h5" /></>),
+  user: (<><circle cx="12" cy="8" r="4" /><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0" /></>),
+  logOut: (<><path d="M9 21H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3" /><path d="M16 17l5-5-5-5M21 12H9" /></>),
+  pencil: (<><path d="M16.5 4.5l3 3L8 19l-4 1 1-4L16.5 4.5z" /><path d="M14.5 6.5l3 3" /></>),
+  trash: (<><path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v5M14 11v5" /></>),
 };
 
 function FlatIcon({ name, className = "h-5 w-5" }: { name: IconName; className?: string }) {
@@ -425,6 +429,142 @@ function formatPhone(raw: string): string {
   return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
 }
 
+/* ---- Taxa de entrega calculada pelo CEP ----
+   Mesma conta do servidor (que é quem vale no pedido): distância ESTIMADA a
+   partir dos CEPs, taxa base + valor por km, frete grátis acima de um valor
+   e distância máxima de entrega. Na versão final entra a consulta real. */
+const cepDigits = (raw: string) => raw.replace(/\D/g, "").slice(0, 8);
+/** Máscara de CEP: 00000-000. */
+function formatCep(raw: string): string {
+  const d = cepDigits(raw);
+  return d.length > 5 ? `${d.slice(0, 5)}-${d.slice(5)}` : d;
+}
+const kmText = (km: number) => `${km.toFixed(1).replace(".", ",")} km`;
+
+function estimateKmByCep(storeCep: string, customerCep: string): number | null {
+  const a = cepDigits(storeCep);
+  const b = cepDigits(customerCep);
+  if (a.length !== 8 || b.length !== 8) return null;
+  const prefixDiff = Math.abs(Number(a.slice(0, 5)) - Number(b.slice(0, 5)));
+  const suffixDiff = Math.abs(Number(a.slice(5)) - Number(b.slice(5)));
+  const km = prefixDiff === 0
+    ? 0.7 + suffixDiff / 2000
+    : 0.9 + Math.sqrt(prefixDiff) * 0.85 + suffixDiff / 4000;
+  return Math.round(km * 10) / 10;
+}
+
+type DeliveryQuote =
+  | { kind: "incomplete"; feeCents: number; distanceKm: null; note: string }
+  | { kind: "ok"; feeCents: number; distanceKm: number; note: string }
+  | { kind: "free"; feeCents: 0; distanceKm: number; note: string }
+  | { kind: "out_of_area"; feeCents: number; distanceKm: number; note: string };
+
+/** Prévia da taxa no checkout, recalculada a cada tecla do CEP/subtotal. */
+function quoteDelivery(settings: Settings, customerCep: string, subtotalCents: number): DeliveryQuote {
+  const km = estimateKmByCep(settings.storeCep, customerCep);
+  if (km === null) {
+    return {
+      kind: "incomplete",
+      feeCents: settings.deliveryFeeCents,
+      distanceKm: null,
+      note: `Informe seu CEP para calcular a taxa: taxa base de ${brl(settings.deliveryFeeCents)} + ${brl(settings.deliveryPerKmCents)} por km (distância estimada pelo CEP).`,
+    };
+  }
+  const feeCents = Math.round((settings.deliveryFeeCents + settings.deliveryPerKmCents * km) / 10) * 10;
+  if (settings.deliveryMaxKm > 0 && km > settings.deliveryMaxKm) {
+    return {
+      kind: "out_of_area",
+      feeCents,
+      distanceKm: km,
+      note: `Fora da área de entrega: distância estimada de ${kmText(km)} pelo CEP (a loja entrega até ${kmText(settings.deliveryMaxKm)}). Você pode retirar na loja.`,
+    };
+  }
+  if (settings.freeDeliveryAboveCents > 0 && subtotalCents >= settings.freeDeliveryAboveCents) {
+    return {
+      kind: "free",
+      feeCents: 0,
+      distanceKm: km,
+      note: `Frete grátis em pedidos a partir de ${brl(settings.freeDeliveryAboveCents)} · distância estimada de ${kmText(km)} pelo CEP.`,
+    };
+  }
+  return {
+    kind: "ok",
+    feeCents,
+    distanceKm: km,
+    note: `Taxa base ${brl(settings.deliveryFeeCents)} + ${brl(settings.deliveryPerKmCents)}/km × ${kmText(km)} (distância estimada pelo CEP).`,
+  };
+}
+
+/* ---- Conta do cliente final (login com Google) ----
+   Protótipo: o perfil fica salvo NESTE APARELHO (localStorage) — nome,
+   e-mail, telefone, endereços e histórico de pedidos. O login Google de
+   verdade (OAuth) entra na versão final na Hostinger; aqui nunca pedimos
+   senha. Pedir como visitante continua funcionando sem conta. */
+type SavedAddress = {
+  id: string;
+  label: string;
+  cep: string;
+  street: string;
+  number: string;
+  complement: string;
+  neighborhood: string;
+  reference: string;
+};
+type SavedOrder = {
+  orderId: number;
+  trackingToken: string;
+  createdAt: number;
+  totalCents: number;
+  fulfillment: "entrega" | "retirada";
+  lines: { itemId: number; name: string; qty: number; unitPriceCents: number }[];
+};
+type CustomerAccount = {
+  name: string;
+  email: string;
+  phone: string;
+  addresses: SavedAddress[];
+  orders: SavedOrder[];
+  loggedIn: boolean;
+};
+const ACCOUNT_KEY = "meu-deli-conta-cliente";
+function loadAccount(): CustomerAccount | null {
+  try {
+    const raw = window.localStorage.getItem(ACCOUNT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as CustomerAccount;
+    if (!parsed || typeof parsed.email !== "string" || !parsed.email) return null;
+    return {
+      name: parsed.name ?? "",
+      email: parsed.email,
+      phone: parsed.phone ?? "",
+      addresses: Array.isArray(parsed.addresses) ? parsed.addresses : [],
+      orders: Array.isArray(parsed.orders) ? parsed.orders : [],
+      loggedIn: parsed.loggedIn === true,
+    };
+  } catch {
+    return null;
+  }
+}
+function persistAccount(account: CustomerAccount | null) {
+  try {
+    if (account) window.localStorage.setItem(ACCOUNT_KEY, JSON.stringify(account));
+    else window.localStorage.removeItem(ACCOUNT_KEY);
+  } catch { /* sem persistência neste aparelho */ }
+}
+const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+
+/** "G" colorido do Google, desenhado em SVG (sem imagem externa). */
+function GoogleIcon({ className = "h-5 w-5" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 48 48" className={`shrink-0 ${className}`} aria-hidden>
+      <path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.7-.4-3.9z" />
+      <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z" />
+      <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z" />
+      <path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.3-2.3 4.3-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.7-.4-3.9z" />
+    </svg>
+  );
+}
+
 /**
  * "Aberto agora / Fecha às…" calculado do texto de horários da loja, no
  * formato cadastrado ("Seg a qui e dom, 18h às 23h · Sex, 18h às 23h30 ·
@@ -524,6 +664,9 @@ type OrderLike = {
   hasUnpriced: boolean;
   status: OrderStatus;
   createdAt: number;
+  addressCep?: string;
+  deliveryDistanceKm?: number | null;
+  deliveryFeeNote?: string;
 };
 
 const waPhone = (raw: string) => {
@@ -536,7 +679,7 @@ const waLink = (phone: string, message: string) =>
 
 const orderAddress = (o: OrderLike, settings: Settings) =>
   o.fulfillment === "entrega"
-    ? `${o.addressStreet}, ${o.addressNumber}${o.addressComplement ? ` — ${o.addressComplement}` : ""}, ${o.addressNeighborhood}${o.addressReference ? ` (${o.addressReference})` : ""}`
+    ? `${o.addressStreet}, ${o.addressNumber}${o.addressComplement ? ` — ${o.addressComplement}` : ""}, ${o.addressNeighborhood}${o.addressCep ? ` · CEP ${o.addressCep}` : ""}${o.addressReference ? ` (${o.addressReference})` : ""}`
     : `Retirada na loja — ${settings.address}`;
 
 const orderPayment = (o: OrderLike) => {
@@ -557,7 +700,7 @@ const orderTotalsText = (o: OrderLike) =>
   [
     `Subtotal: ${brl(o.subtotalCents)}`,
     o.fulfillment === "entrega"
-      ? `Taxa de entrega: ${o.deliveryFeeCents > 0 ? brl(o.deliveryFeeCents) : "grátis"}`
+      ? `Taxa de entrega: ${o.deliveryFeeCents > 0 ? brl(o.deliveryFeeCents) : "grátis"}${o.deliveryDistanceKm != null ? ` (distância estimada de ${kmText(o.deliveryDistanceKm)} pelo CEP)` : ""}`
       : "Retirada na loja: sem taxa",
     `*Total${o.hasUnpriced ? " parcial" : ""}: ${brl(o.totalCents)}*`,
     o.hasUnpriced ? "_(itens com preço a confirmar têm o valor fechado pela loja antes do preparo)_" : "",
@@ -772,6 +915,31 @@ export function App() {
   const [category, setCategory] = useState("Todas");
   const [cart, setCart] = useState<Record<number, number>>({});
   const [cartOpen, setCartOpen] = useState(false);
+  /* Conta do cliente final: perfil salvo neste aparelho (protótipo). */
+  const [account, setAccount] = useState<CustomerAccount | null>(() => loadAccount());
+  const [loginOpen, setLoginOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const saveAccount = (next: CustomerAccount | null) => {
+    setAccount(next);
+    persistAccount(next);
+  };
+  const loggedAccount = account && account.loggedIn ? account : null;
+  /** Repetir pedido da conta: recoloca os itens disponíveis no carrinho. */
+  const repeatOrder = (saved: SavedOrder): string => {
+    const missing: string[] = [];
+    setCart((c) => {
+      const next = { ...c };
+      for (const line of saved.lines) {
+        const item = items.find((i) => i.id === line.itemId);
+        if (!item || !item.available) missing.push(line.name);
+        else next[item.id] = (next[item.id] ?? 0) + line.qty;
+      }
+      return next;
+    });
+    return missing.length
+      ? `Adicionamos o que está disponível. Fora do cardápio hoje: ${missing.join(", ")}.`
+      : "";
+  };
 
   const data = catalog.data;
   const settings = data?.settings ?? null;
@@ -821,7 +989,8 @@ export function App() {
       <SafeAreaTopScrim backgroundColor="var(--accent)" />
       {view === "loja" ? (
         <>
-          <Hero settings={settings} />
+          <Hero settings={settings} account={loggedAccount}
+            onLogin={() => setLoginOpen(true)} onOpenAccount={() => setAccountOpen(true)} />
           <main className="mx-auto w-full max-w-7xl px-4 pb-40 sm:px-6">
             {/* Barra única fixa logo abaixo do nome da loja: busca + filtros
                 sempre à mão ao rolar, antes dos cartões informativos. */}
@@ -978,9 +1147,27 @@ export function App() {
           )}
           {cartOpen && (
             <CheckoutSheet settings={settings} entries={cartEntries} subtotal={cartTotal}
+              account={loggedAccount} onSaveAccount={saveAccount}
+              onRequestLogin={() => setLoginOpen(true)}
               onQty={setQty} onClose={() => setCartOpen(false)}
               onPlaced={() => setCart({})}
               onOpenKitchen={() => { setCartOpen(false); enter("cozinha"); }} />
+          )}
+          {loginOpen && (
+            <CustomerLoginModal settings={settings} existing={account}
+              onClose={() => setLoginOpen(false)}
+              onLogin={(acc) => { saveAccount(acc); setLoginOpen(false); }} />
+          )}
+          {accountOpen && loggedAccount && (
+            <CustomerAccountSheet settings={settings} account={loggedAccount}
+              onSave={saveAccount}
+              onLogout={() => { saveAccount({ ...loggedAccount, loggedIn: false }); setAccountOpen(false); }}
+              onRepeat={(saved) => {
+                const note = repeatOrder(saved);
+                if (!note) { setAccountOpen(false); setCartOpen(true); }
+                return note;
+              }}
+              onClose={() => setAccountOpen(false)} />
           )}
         </>
       ) : view === "acesso" ? (
@@ -997,13 +1184,36 @@ export function App() {
   );
 }
 
-function Hero({ settings }: { settings: Settings }) {
+function Hero({ settings, account, onLogin, onOpenAccount }: {
+  settings: Settings;
+  account: CustomerAccount | null;
+  onLogin: () => void;
+  onOpenAccount: () => void;
+}) {
+  const firstName = account ? (account.name.trim().split(/\s+/)[0] ?? "") : "";
   return (
     <header className="bg-[var(--accent)] text-white">
       <div className="mx-auto w-full max-w-7xl px-4 pb-5 pt-4 sm:px-6">
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <DeliLogo variant="plain" className="h-10 sm:h-11" />
-          <SocialLinks settings={settings} variant="dark" />
+          <div className="flex flex-wrap items-center gap-2">
+            <SocialLinks settings={settings} variant="dark" />
+            {account ? (
+              <button type="button" onClick={onOpenAccount}
+                aria-label={`Minha conta${firstName ? `, olá ${firstName}` : ""}`}
+                className="inline-flex min-h-11 items-center gap-2 rounded-full bg-white py-1.5 pl-1.5 pr-4 font-extrabold text-[var(--accent-deep)]">
+                <span aria-hidden className="grid h-8 w-8 place-items-center rounded-full bg-[var(--accent)] text-sm font-black text-white">
+                  {(firstName || account.email).charAt(0).toUpperCase()}
+                </span>
+                {firstName ? `Olá, ${firstName}` : "Minha conta"}
+              </button>
+            ) : (
+              <button type="button" onClick={onLogin}
+                className="inline-flex min-h-11 items-center gap-2.5 rounded-full bg-white px-4 py-2 font-extrabold text-[#232126]">
+                <GoogleIcon className="h-5 w-5" /> Entrar com Google
+              </button>
+            )}
+          </div>
         </div>
         <div className="mt-4 flex items-center gap-4">
           <StoreAvatar settings={settings} className="h-[72px] w-[72px] shrink-0 text-[26px] sm:h-20 sm:w-20 sm:text-3xl" />
@@ -1029,7 +1239,7 @@ function InfoStrip({ settings }: { settings: Settings }) {
   const cards: [IconName, string, string][] = [
     ["mapPin", "Endereço", settings.address],
     ["clock", "Horário", settings.hours],
-    ["bag", "Pedidos", `Direto pelo catálogo: escolha, informe o endereço e pague no Pix, na maquininha ou em dinheiro${settings.deliveryFeeCents > 0 ? ` · Taxa de entrega ${brl(settings.deliveryFeeCents)}` : " · Entrega sem taxa"}`],
+    ["bag", "Pedidos", `Direto pelo catálogo: escolha, informe o endereço e pague no Pix, na maquininha ou em dinheiro · Taxa de entrega calculada pelo seu CEP (base ${brl(settings.deliveryFeeCents)} + ${brl(settings.deliveryPerKmCents)}/km${settings.freeDeliveryAboveCents > 0 ? ` · frete grátis a partir de ${brl(settings.freeDeliveryAboveCents)}` : ""})${settings.deliveryConfigIsExample ? " — valores de exemplo desta demonstração, a loja ajusta no Admin" : ""}`],
   ];
   return (
     <section aria-label="Informações da loja" className="grid gap-3 py-5 text-sm sm:grid-cols-3">
@@ -1127,24 +1337,51 @@ function ItemCard({ item, qty, onQty }: { item: Item; qty: number; onQty: (q: nu
   );
 }
 
-function CheckoutSheet({ settings, entries, subtotal, onQty, onClose, onPlaced, onOpenKitchen }: {
+function CheckoutSheet({ settings, entries, subtotal, account, onSaveAccount, onRequestLogin, onQty, onClose, onPlaced, onOpenKitchen }: {
   settings: Settings;
   entries: { item: Item; qty: number }[];
   subtotal: number;
+  account: CustomerAccount | null;
+  onSaveAccount: (account: CustomerAccount) => void;
+  onRequestLogin: () => void;
   onQty: (id: number, q: number) => void;
   onClose: () => void;
   onPlaced: () => void;
   onOpenKitchen: () => void;
 }) {
   const queryClient = useQueryClient();
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
+  const firstAddress = account?.addresses[0];
+  const [name, setName] = useState(account?.name ?? "");
+  const [phone, setPhone] = useState(account?.phone ?? "");
   const [fulfillment, setFulfillment] = useState<"entrega" | "retirada">("entrega");
-  const [street, setStreet] = useState("");
-  const [number, setNumber] = useState("");
-  const [complement, setComplement] = useState("");
-  const [neighborhood, setNeighborhood] = useState("");
-  const [reference, setReference] = useState("");
+  const [cep, setCep] = useState(firstAddress?.cep ?? "");
+  const [street, setStreet] = useState(firstAddress?.street ?? "");
+  const [number, setNumber] = useState(firstAddress?.number ?? "");
+  const [complement, setComplement] = useState(firstAddress?.complement ?? "");
+  const [neighborhood, setNeighborhood] = useState(firstAddress?.neighborhood ?? "");
+  const [reference, setReference] = useState(firstAddress?.reference ?? "");
+  const [selectedAddressId, setSelectedAddressId] = useState(firstAddress?.id ?? "");
+  const applyAddress = (a: SavedAddress) => {
+    setSelectedAddressId(a.id);
+    setCep(a.cep);
+    setStreet(a.street);
+    setNumber(a.number);
+    setComplement(a.complement);
+    setNeighborhood(a.neighborhood);
+    setReference(a.reference);
+  };
+  /* Entrou na conta com o checkout já aberto: preenche o que estiver vazio,
+     sem apagar nada que a pessoa já digitou. */
+  const appliedAccountRef = useRef(account?.email ?? "");
+  useEffect(() => {
+    if (!account || appliedAccountRef.current === account.email) return;
+    appliedAccountRef.current = account.email;
+    setName((v) => v || account.name);
+    setPhone((v) => v || account.phone);
+    const a = account.addresses[0];
+    if (a && !cep && !street) applyAddress(a);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [account]);
   const [payment, setPayment] = useState<PaymentMethod>(settings.hasPix ? "pix" : "dinheiro");
   const [changeFor, setChangeFor] = useState("");
   const [obs, setObs] = useState("");
@@ -1158,8 +1395,13 @@ function CheckoutSheet({ settings, entries, subtotal, onQty, onClose, onPlaced, 
   const storeStatus = openStatus(settings.hours);
 
   const hasUnpriced = entries.some((e) => priceOf(e.item) === 0);
-  const deliveryFee = fulfillment === "entrega" ? settings.deliveryFeeCents : 0;
+  const quote = quoteDelivery(settings, cep, subtotal);
+  const deliveryFee = fulfillment === "entrega" ? quote.feeCents : 0;
   const total = subtotal + deliveryFee;
+  const outOfArea = fulfillment === "entrega" && quote.kind === "out_of_area";
+  const missingForFree = settings.freeDeliveryAboveCents > 0 && quote.kind === "ok"
+    ? settings.freeDeliveryAboveCents - subtotal
+    : 0;
 
   const place = useMutation({
     mutationFn: () => api.placeOrder({
@@ -1171,6 +1413,7 @@ function CheckoutSheet({ settings, entries, subtotal, onQty, onClose, onPlaced, 
       addressComplement: complement.trim(),
       addressNeighborhood: neighborhood.trim(),
       addressReference: reference.trim(),
+      addressCep: fulfillment === "entrega" ? formatCep(cep) : "",
       paymentMethod: payment,
       changeForCents: payment === "dinheiro" && changeFor.trim() ? toCents(changeFor) : null,
       notes: obs.trim(),
@@ -1180,6 +1423,40 @@ function CheckoutSheet({ settings, entries, subtotal, onQty, onClose, onPlaced, 
       setPlaced(result);
       onPlaced();
       queryClient.invalidateQueries({ queryKey: ["orders"] });
+      /* Logado: o pedido entra no histórico da conta e o endereço usado fica
+         salvo para a próxima compra (sem duplicar). */
+      if (account) {
+        const usedAddress: SavedAddress = {
+          id: newId(),
+          label: "Endereço do pedido",
+          cep: formatCep(cep),
+          street: street.trim(),
+          number: number.trim(),
+          complement: complement.trim(),
+          neighborhood: neighborhood.trim(),
+          reference: reference.trim(),
+        };
+        const alreadySaved = account.addresses.some((a) =>
+          cepDigits(a.cep) === cepDigits(usedAddress.cep)
+          && norm(a.street) === norm(usedAddress.street)
+          && a.number.trim() === usedAddress.number);
+        onSaveAccount({
+          ...account,
+          name: name.trim() || account.name,
+          phone: phone.trim() || account.phone,
+          addresses: fulfillment === "entrega" && !alreadySaved
+            ? [...account.addresses, usedAddress]
+            : account.addresses,
+          orders: [{
+            orderId: result.orderId,
+            trackingToken: result.trackingToken,
+            createdAt: result.createdAt,
+            totalCents: result.totalCents,
+            fulfillment: result.fulfillment,
+            lines: result.lines,
+          }, ...account.orders].slice(0, 30),
+        });
+      }
     },
     onError: (e) => setError(e.message),
   });
@@ -1189,8 +1466,14 @@ function CheckoutSheet({ settings, entries, subtotal, onQty, onClose, onPlaced, 
     if (entries.length === 0) { setError("Seu pedido está vazio. Adicione um item do cardápio."); return; }
     if (name.trim().length < 2) { setError("Informe seu nome para identificarmos o pedido."); return; }
     if (phone.replace(/\D/g, "").length < 10) { setError("Informe seu telefone com DDD."); return; }
+    if (fulfillment === "entrega" && cepDigits(cep).length !== 8) {
+      setError("Informe o CEP de entrega (00000-000) para calcularmos a taxa."); return;
+    }
     if (fulfillment === "entrega" && (!street.trim() || !number.trim() || !neighborhood.trim())) {
       setError("Para entrega, informe rua, número e bairro."); return;
+    }
+    if (outOfArea) {
+      setError("Seu CEP está fora da área de entrega da loja. Escolha retirar na loja para concluir."); return;
     }
     if (payment === "dinheiro" && changeFor.trim() && toCents(changeFor) < total) {
       setError("O valor para troco é menor que o total do pedido."); return;
@@ -1262,6 +1545,25 @@ function CheckoutSheet({ settings, entries, subtotal, onQty, onClose, onPlaced, 
                 </ul>
 
                 <h3 className="mt-7 font-[family-name:var(--font-display)] text-xl font-extrabold">1 · Seus dados</h3>
+                {account ? (
+                  <p className="mt-3 flex items-center gap-2.5 rounded-2xl bg-[var(--accent-soft)] px-4 py-3 text-sm font-bold text-[var(--accent-deep)]">
+                    <span aria-hidden className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--accent)] text-sm font-black text-white">
+                      {(account.name.trim().split(/\s+/)[0] || account.email).charAt(0).toUpperCase()}
+                    </span>
+                    Olá, {account.name.trim().split(/\s+/)[0] || "cliente"}! Seus dados salvos já estão preenchidos — confira e ajuste se precisar.
+                  </p>
+                ) : (
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-4 py-3">
+                    <p className="min-w-0 flex-1 text-sm leading-relaxed text-[var(--dim)]">
+                      <strong className="text-[var(--text)]">Já pediu aqui?</strong> Entre com o Google e seus
+                      dados e endereços ficam salvos para a próxima compra. Sem conta, o pedido também funciona.
+                    </p>
+                    <button type="button" onClick={onRequestLogin}
+                      className="inline-flex min-h-11 shrink-0 items-center gap-2.5 rounded-full border-2 border-[var(--border)] bg-white px-4 py-2 font-extrabold text-[#232126]">
+                      <GoogleIcon className="h-5 w-5" /> Entrar com Google
+                    </button>
+                  </div>
+                )}
                 <div className="mt-3 grid gap-3 sm:grid-cols-2">
                   <label className="text-sm font-semibold">Nome
                     <input aria-label="Seu nome" {...FIELDS.placeOrder.customerName} value={name} onChange={(e) => setName(e.target.value)} placeholder="Como te chamamos?" className={field} />
@@ -1281,7 +1583,54 @@ function CheckoutSheet({ settings, entries, subtotal, onQty, onClose, onPlaced, 
                   ))}
                 </div>
                 {fulfillment === "entrega" ? (
+                  <>
+                  {account && account.addresses.length > 0 && (
+                    <div className="mt-3">
+                      <p className="text-sm font-semibold">Endereços salvos</p>
+                      <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Endereços salvos">
+                        {account.addresses.map((a) => (
+                          <button key={a.id} type="button" aria-pressed={selectedAddressId === a.id}
+                            onClick={() => applyAddress(a)}
+                            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-bold ${selectedAddressId === a.id ? "bg-[var(--accent)] text-white" : "border border-[var(--border)] text-[var(--dim)]"}`}>
+                            <FlatIcon name="mapPin" className="h-4 w-4" />
+                            {a.label} · {a.cep}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                   <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                    <label className="text-sm font-semibold">CEP de entrega
+                      <input aria-label="CEP de entrega" {...FIELDS.placeOrder.addressCep} value={cep}
+                        onChange={(e) => { setCep(formatCep(e.target.value)); setSelectedAddressId(""); }}
+                        inputMode="numeric" autoComplete="postal-code" placeholder="00000-000" className={field} /></label>
+                    <div className={`rounded-2xl p-3.5 text-sm leading-relaxed sm:col-span-2 ${
+                      quote.kind === "out_of_area"
+                        ? "bg-[#fee2e2] font-semibold text-[#7f1d1d]"
+                        : quote.kind === "free"
+                          ? "bg-[#dcfce7] font-semibold text-[#14532d]"
+                          : "bg-[var(--accent-soft)] text-[var(--accent-deep)]"
+                    }`} role="status" aria-live="polite">
+                      <p className="flex items-center gap-2 font-extrabold">
+                        <FlatIcon name="bike" className="h-5 w-5" />
+                        {quote.kind === "incomplete" && "Taxa de entrega calculada pelo CEP"}
+                        {quote.kind === "ok" && `Taxa de entrega: ${brl(quote.feeCents)}`}
+                        {quote.kind === "free" && "Taxa de entrega: grátis"}
+                        {quote.kind === "out_of_area" && "Fora da área de entrega"}
+                      </p>
+                      <p className="mt-1">{quote.note}
+                        {settings.deliveryConfigIsExample && " Valores de exemplo desta demonstração — a loja cadastra os dela no Admin."}
+                      </p>
+                      {missingForFree > 0 && (
+                        <p className="mt-1 font-bold">Faltam {brl(missingForFree)} em itens para o frete sair grátis.</p>
+                      )}
+                      {quote.kind === "out_of_area" && (
+                        <button type="button" onClick={() => setFulfillment("retirada")}
+                          className="mt-2.5 inline-flex items-center gap-2 rounded-full bg-[var(--accent)] px-4 py-2 font-extrabold text-white">
+                          <FlatIcon name="store" className="h-4 w-4" /> Retirar na loja (sem taxa)
+                        </button>
+                      )}
+                    </div>
                     <label className="text-sm font-semibold sm:col-span-2">Rua / Avenida
                       <input aria-label="Rua da entrega" {...FIELDS.placeOrder.addressStreet} value={street} onChange={(e) => setStreet(e.target.value)} placeholder="Ex.: Av. Francisco Monteiro" className={field} />
                     </label>
@@ -1298,6 +1647,7 @@ function CheckoutSheet({ settings, entries, subtotal, onQty, onClose, onPlaced, 
                       <input aria-label="Ponto de referência" {...FIELDS.placeOrder.addressReference} value={reference} onChange={(e) => setReference(e.target.value)} placeholder="Perto de…" className={field} />
                     </label>
                   </div>
+                  </>
                 ) : (
                   <p className="mt-3 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4 text-sm">
                     Retire em <strong>{settings.address}</strong>. Avisamos quando estiver pronto pelo telefone informado.
@@ -1342,6 +1692,9 @@ function CheckoutSheet({ settings, entries, subtotal, onQty, onClose, onPlaced, 
                     <dt>{fulfillment === "entrega" ? "Taxa de entrega" : "Retirada na loja"}</dt>
                     <dd className="font-semibold">{deliveryFee > 0 ? brl(deliveryFee) : "Grátis"}</dd>
                   </div>
+                  {fulfillment === "entrega" && (
+                    <p className="text-xs leading-relaxed text-[var(--dim)]">{quote.note}</p>
+                  )}
                   <div className="flex justify-between text-lg font-extrabold"><dt>Total{hasUnpriced ? " parcial" : ""}</dt><dd className="text-[var(--accent)]">{brl(total)}</dd></div>
                   {hasUnpriced && <p className="text-xs text-[var(--dim)]">Itens com preço a confirmar têm o valor fechado pela loja antes do preparo — nada é cobrado sem você saber.</p>}
                 </dl>
@@ -1361,10 +1714,10 @@ function CheckoutSheet({ settings, entries, subtotal, onQty, onClose, onPlaced, 
             </span>
             <span className="font-[family-name:var(--font-display)] text-2xl font-extrabold text-[var(--accent)]">{brl(total)}</span>
           </div>
-          <button type="button" onClick={submit} disabled={place.isPending}
+          <button type="button" onClick={submit} disabled={place.isPending || outOfArea}
             className="mb-3 flex w-full items-center justify-center gap-2.5 rounded-2xl bg-[var(--accent)] px-6 py-4 text-lg font-extrabold text-[var(--on-accent)] disabled:opacity-60">
-            <FlatIcon name="check" className="h-5 w-5" />
-            {place.isPending ? "Enviando pedido…" : `Confirmar pedido · ${brl(total)}`}
+            <FlatIcon name={outOfArea ? "mapPin" : "check"} className="h-5 w-5" />
+            {place.isPending ? "Enviando pedido…" : outOfArea ? "CEP fora da área de entrega" : `Confirmar pedido · ${brl(total)}`}
           </button>
         </div>
       )}
@@ -1408,6 +1761,9 @@ function OrderConfirmation({ settings, placed, fulfillment, changeForCents, onCl
     hasUnpriced: placed.hasUnpriced,
     status: currentStatus,
     createdAt: placed.createdAt,
+    addressCep: placed.addressCep,
+    deliveryDistanceKm: placed.deliveryDistanceKm,
+    deliveryFeeNote: placed.deliveryFeeNote,
   };
   const customerMessage = customerWhatsAppMessage(orderLike, settings);
   const copy = async (text: string, label: string) => {
@@ -1456,6 +1812,7 @@ function OrderConfirmation({ settings, placed, fulfillment, changeForCents, onCl
       <dl className="mt-5 space-y-1.5 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4 text-sm">
         <div className="flex justify-between"><dt>Subtotal</dt><dd className="font-semibold">{brl(placed.subtotalCents)}</dd></div>
         <div className="flex justify-between"><dt>Taxa de entrega</dt><dd className="font-semibold">{placed.deliveryFeeCents > 0 ? brl(placed.deliveryFeeCents) : "Grátis"}</dd></div>
+        {placed.deliveryFeeNote && <p className="text-xs leading-relaxed text-[var(--dim)]">{placed.deliveryFeeNote}</p>}
         <div className="flex justify-between text-base font-extrabold"><dt>Total{placed.hasUnpriced ? " parcial" : ""}</dt><dd className="text-[var(--accent)]">{brl(placed.totalCents)}</dd></div>
         <div className="flex justify-between"><dt>Pagamento</dt><dd className="font-semibold">{PAYMENT_LABELS[placed.paymentMethod]}</dd></div>
       </dl>
@@ -1540,6 +1897,378 @@ function OrderConfirmation({ settings, placed, fulfillment, changeForCents, onCl
   );
 }
 
+
+
+/* ---------------- Conta do cliente final: login com Google + Minha conta ---------------- */
+
+function CustomerLoginModal({ settings, existing, onClose, onLogin }: {
+  settings: Settings;
+  existing: CustomerAccount | null;
+  onClose: () => void;
+  onLogin: (account: CustomerAccount) => void;
+}) {
+  const [accountName, setAccountName] = useState(existing?.name ?? "");
+  const [email, setEmail] = useState(existing?.email ?? "");
+  const [phone, setPhone] = useState(existing?.phone ?? "");
+  const [error, setError] = useState("");
+  const field = "mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-3 font-normal outline-none placeholder:text-[#8a838d] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/25";
+
+  const submit = () => {
+    const cleanEmail = email.trim().toLowerCase();
+    if (accountName.trim().length < 2) { setError("Informe seu nome."); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail)) {
+      setError("Informe um e-mail válido da sua conta Google (ex.: seunome@gmail.com).");
+      return;
+    }
+    if (phone.trim() && phone.replace(/\D/g, "").length < 10) {
+      setError("Telefone incompleto — informe com DDD ou deixe vazio por enquanto.");
+      return;
+    }
+    /* Mesmo e-mail de antes neste aparelho: endereços e pedidos voltam junto. */
+    const keep = existing && existing.email === cleanEmail ? existing : null;
+    onLogin({
+      name: accountName.trim(),
+      email: cleanEmail,
+      phone: phone.trim() || keep?.phone || "",
+      addresses: keep?.addresses ?? [],
+      orders: keep?.orders ?? [],
+      loggedIn: true,
+    });
+  };
+
+  return (
+    <div className="fixed inset-0 z-[60] flex items-end bg-black/45 sm:items-center sm:justify-center"
+      role="dialog" aria-modal="true" aria-label="Entrar com Google">
+      <div className="max-h-[94dvh] w-full overflow-y-auto rounded-t-[28px] bg-white p-5 pb-safe sm:max-w-md sm:rounded-[28px] sm:p-6">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <DeliLogo className="h-12" />
+            <h2 className="mt-3 font-[family-name:var(--font-display)] text-2xl font-extrabold tracking-tight">
+              Entrar com Google
+            </h2>
+            <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">
+              Sua conta de cliente na {settings.name}: dados e endereços salvos para pedir mais rápido,
+              com a taxa de entrega calculada pelo seu CEP, e o histórico dos seus pedidos.
+            </p>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Fechar login"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-[var(--border)]">
+            <FlatIcon name="x" className="h-5 w-5" />
+          </button>
+        </div>
+
+        {existing && !existing.loggedIn && (
+          <button type="button"
+            onClick={() => onLogin({ ...existing, loggedIn: true })}
+            className="mt-4 flex w-full items-center gap-3 rounded-2xl border-2 border-[var(--border)] bg-white px-4 py-3 text-left font-bold text-[#232126]">
+            <GoogleIcon className="h-6 w-6" />
+            <span className="min-w-0">
+              Continuar como {existing.name.trim().split(/\s+/)[0] || existing.email}
+              <span className="block truncate text-sm font-semibold text-[var(--dim)]">{existing.email}</span>
+            </span>
+          </button>
+        )}
+
+        <form className="mt-4" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+          <label className="block text-sm font-semibold">Como te chamamos
+            <input aria-label="Como te chamamos na conta" {...FIELDS.saveSettings.name} value={accountName} onChange={(e) => setAccountName(e.target.value)}
+              autoComplete="given-name" placeholder="Como te chamamos?" className={field} /></label>
+          <label className="mt-3 block text-sm font-semibold">E-mail da sua conta Google (Gmail)
+            <input aria-label="E-mail da conta Google" value={email} onChange={(e) => setEmail(e.target.value)}
+              type="email" inputMode="email" autoComplete="email" placeholder="seunome@gmail.com" className={field} /></label>
+          <label className="mt-3 block text-sm font-semibold">Telefone / WhatsApp (com DDD)
+            <input aria-label="Telefone da conta" value={phone}
+              onChange={(e) => setPhone(formatPhone(e.target.value))}
+              inputMode="tel" autoComplete="tel" placeholder="(11) 99999-9999" className={field} /></label>
+          {error && <p role="alert" className="mt-3 rounded-2xl bg-[var(--accent)]/10 p-3.5 text-sm font-semibold text-[var(--accent)]">{error}</p>}
+          <button type="submit"
+            className="mt-4 flex w-full items-center justify-center gap-3 rounded-2xl border-2 border-[var(--border)] bg-white px-6 py-4 text-lg font-extrabold text-[#232126]">
+            <GoogleIcon className="h-6 w-6" /> Entrar com Google
+          </button>
+          <p className="mt-3 text-center text-xs leading-relaxed text-[var(--dim)]">
+            Demonstração: nesta versão sua conta fica salva neste aparelho e o login Google de verdade
+            (OAuth) entra na versão final. Nunca pedimos a senha do seu Gmail.
+          </p>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+function SavedOrderStatus({ saved }: { saved: SavedOrder }) {
+  const status = useQuery({
+    queryKey: ["order-status", saved.orderId],
+    queryFn: () => api.getOrderStatus({ orderId: saved.orderId, trackingToken: saved.trackingToken }),
+    refetchInterval: 30000,
+  });
+  if (!status.data?.found || !status.data.status) return null;
+  return <StatusBadge status={status.data.status} />;
+}
+
+function CustomerAccountSheet({ settings, account, onSave, onLogout, onRepeat, onClose }: {
+  settings: Settings;
+  account: CustomerAccount;
+  onSave: (account: CustomerAccount) => void;
+  onLogout: () => void;
+  onRepeat: (saved: SavedOrder) => string;
+  onClose: () => void;
+}) {
+  const [accountName, setAccountName] = useState(account.name);
+  const [phone, setPhone] = useState(account.phone);
+  const [notice, setNotice] = useState("");
+  const emptyAddress = (): SavedAddress => ({
+    id: newId(), label: "Casa", cep: "", street: "", number: "",
+    complement: "", neighborhood: "", reference: "",
+  });
+  const [editing, setEditing] = useState<SavedAddress | null>(null);
+  const field = "mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-3 font-normal outline-none placeholder:text-[#8a838d] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/25";
+  const firstName = account.name.trim().split(/\s+/)[0] || "cliente";
+
+  const saveProfile = () => {
+    if (accountName.trim().length < 2) { setNotice("Informe seu nome."); return; }
+    if (phone.trim() && phone.replace(/\D/g, "").length < 10) {
+      setNotice("Telefone incompleto — informe com DDD.");
+      return;
+    }
+    onSave({ ...account, name: accountName.trim(), phone: phone.trim() });
+    setNotice("Dados salvos.");
+  };
+
+  const saveAddress = () => {
+    if (!editing) return;
+    if (cepDigits(editing.cep).length !== 8) { setNotice("Informe o CEP do endereço (00000-000)."); return; }
+    if (!editing.street.trim() || !editing.number.trim() || !editing.neighborhood.trim()) {
+      setNotice("Informe rua, número e bairro do endereço.");
+      return;
+    }
+    const clean: SavedAddress = {
+      ...editing,
+      label: editing.label.trim() || "Endereço",
+      cep: formatCep(editing.cep),
+      street: editing.street.trim(),
+      number: editing.number.trim(),
+      complement: editing.complement.trim(),
+      neighborhood: editing.neighborhood.trim(),
+      reference: editing.reference.trim(),
+    };
+    const exists = account.addresses.some((a) => a.id === clean.id);
+    onSave({
+      ...account,
+      addresses: exists
+        ? account.addresses.map((a) => (a.id === clean.id ? clean : a))
+        : [...account.addresses, clean],
+    });
+    setEditing(null);
+    setNotice("Endereço salvo. No checkout ele já entra com o CEP para calcular a taxa.");
+  };
+
+  const editingQuote = editing ? quoteDelivery(settings, editing.cep, 0) : null;
+
+  return (
+    <div className="fixed inset-0 z-[60] flex items-end bg-black/45 sm:items-center sm:justify-center"
+      role="dialog" aria-modal="true" aria-label="Minha conta">
+      <div className="max-h-[94dvh] w-full overflow-y-auto rounded-t-[28px] bg-white p-5 pb-safe sm:max-w-xl sm:rounded-[28px] sm:p-6">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <span aria-hidden className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-[var(--accent)] text-xl font-black text-white">
+              {firstName.charAt(0).toUpperCase()}
+            </span>
+            <div className="min-w-0">
+              <h2 className="font-[family-name:var(--font-display)] text-2xl font-extrabold tracking-tight">
+                Olá, {firstName}!
+              </h2>
+              <p className="truncate text-sm font-semibold text-[var(--dim)]">{account.email}</p>
+            </div>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Fechar minha conta"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-[var(--border)]">
+            <FlatIcon name="x" className="h-5 w-5" />
+          </button>
+        </div>
+
+        {notice && <p role="status" className="mt-4 rounded-2xl bg-[var(--accent-soft)] p-3.5 text-sm font-bold text-[var(--accent-deep)]">{notice}</p>}
+
+        <h3 className="mt-6 flex items-center gap-2 font-[family-name:var(--font-display)] text-xl font-extrabold">
+          <FlatIcon name="user" className="h-5 w-5 text-[var(--accent)]" /> Meus dados
+        </h3>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <label className="text-sm font-semibold">Como te chamamos
+            <input aria-label="Como te chamamos" {...FIELDS.saveSettings.name} value={accountName} onChange={(e) => setAccountName(e.target.value)}
+              autoComplete="given-name" className={field} /></label>
+          <label className="text-sm font-semibold">Telefone / WhatsApp
+            <input aria-label="Telefone na minha conta" value={phone}
+              onChange={(e) => setPhone(formatPhone(e.target.value))}
+              inputMode="tel" autoComplete="tel" placeholder="(11) 99999-9999" className={field} /></label>
+        </div>
+        <button type="button" onClick={saveProfile}
+          className="mt-3 rounded-full bg-[var(--accent)] px-6 py-3 font-extrabold text-white">
+          Salvar dados
+        </button>
+
+        <h3 className="mt-7 flex items-center gap-2 font-[family-name:var(--font-display)] text-xl font-extrabold">
+          <FlatIcon name="mapPin" className="h-5 w-5 text-[var(--accent)]" /> Endereços salvos
+        </h3>
+        {account.addresses.length === 0 && !editing && (
+          <p className="mt-2 text-sm leading-relaxed text-[var(--dim)]">
+            Nenhum endereço salvo ainda. Salve o seu CEP e endereço: no checkout, a taxa de entrega
+            já aparece calculada e você só confere.
+          </p>
+        )}
+        <ul className="mt-3 space-y-2.5">
+          {account.addresses.map((a) => {
+            const q = quoteDelivery(settings, a.cep, 0);
+            return (
+              <li key={a.id} className="rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="font-extrabold">{a.label} <span className="font-bold text-[var(--dim)]">· CEP {a.cep}</span></p>
+                    <p className="mt-0.5 text-sm leading-relaxed text-[var(--dim)]">
+                      {a.street}, {a.number}{a.complement ? ` — ${a.complement}` : ""}, {a.neighborhood}
+                      {a.reference ? ` (${a.reference})` : ""}
+                    </p>
+                    <p className={`mt-1.5 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[13px] font-extrabold ${
+                      q.kind === "out_of_area" ? "bg-[#fee2e2] text-[#7f1d1d]" : "bg-[var(--accent-soft)] text-[var(--accent-deep)]"
+                    }`}>
+                      <FlatIcon name="bike" className="h-4 w-4" />
+                      {q.kind === "out_of_area"
+                        ? `Fora da área de entrega (${kmText(q.distanceKm)} estimados)`
+                        : `Taxa de entrega aqui: ${q.feeCents > 0 ? brl(q.feeCents) : "grátis"}${q.distanceKm != null ? ` · ${kmText(q.distanceKm)} pelo CEP` : ""}`}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 gap-1">
+                    <button type="button" aria-label={`Editar endereço ${a.label}`} onClick={() => setEditing({ ...a })}
+                      className="grid h-11 w-11 place-items-center rounded-full border border-[var(--border)] text-[var(--dim)]">
+                      <FlatIcon name="pencil" className="h-[18px] w-[18px]" />
+                    </button>
+                    <button type="button" aria-label={`Excluir endereço ${a.label}`}
+                      onClick={() => {
+                        onSave({ ...account, addresses: account.addresses.filter((x) => x.id !== a.id) });
+                        setNotice("Endereço excluído.");
+                      }}
+                      className="grid h-11 w-11 place-items-center rounded-full border border-[var(--border)] text-[var(--dim)]">
+                      <FlatIcon name="trash" className="h-[18px] w-[18px]" />
+                    </button>
+                  </div>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+
+        {editing ? (
+          <form className="mt-3 rounded-2xl border-2 border-[var(--accent)]/40 bg-[var(--bg)] p-4"
+            onSubmit={(e) => { e.preventDefault(); saveAddress(); }}>
+            <h4 className="font-[family-name:var(--font-display)] text-lg font-extrabold">
+              {account.addresses.some((a) => a.id === editing.id) ? "Editar endereço" : "Novo endereço"}
+            </h4>
+            <div className="mt-3 grid gap-3 sm:grid-cols-3">
+              <label className="text-sm font-semibold">Apelido
+                <input aria-label="Apelido do endereço" value={editing.label}
+                  onChange={(e) => setEditing({ ...editing, label: e.target.value })}
+                  placeholder="Casa, Trabalho…" className={field} /></label>
+              <label className="text-sm font-semibold">CEP
+                <input aria-label="CEP do endereço salvo" value={editing.cep}
+                  onChange={(e) => setEditing({ ...editing, cep: formatCep(e.target.value) })}
+                  inputMode="numeric" autoComplete="postal-code" placeholder="00000-000" className={field} /></label>
+              <div className="flex items-end pb-1 text-sm font-bold text-[var(--accent-deep)]" role="status">
+                {editingQuote && editingQuote.kind !== "incomplete" && (
+                  editingQuote.kind === "out_of_area"
+                    ? `Fora da área (${kmText(editingQuote.distanceKm)})`
+                    : `Taxa aqui: ${editingQuote.feeCents > 0 ? brl(editingQuote.feeCents) : "grátis"}`
+                )}
+              </div>
+              <label className="text-sm font-semibold sm:col-span-2">Rua / Avenida
+                <input aria-label="Rua do endereço salvo" value={editing.street}
+                  onChange={(e) => setEditing({ ...editing, street: e.target.value })}
+                  placeholder="Ex.: Av. Francisco Monteiro" className={field} /></label>
+              <label className="text-sm font-semibold">Número
+                <input aria-label="Número do endereço salvo" value={editing.number}
+                  onChange={(e) => setEditing({ ...editing, number: e.target.value })}
+                  placeholder="924" className={field} /></label>
+              <label className="text-sm font-semibold">Bairro
+                <input aria-label="Bairro do endereço salvo" value={editing.neighborhood}
+                  onChange={(e) => setEditing({ ...editing, neighborhood: e.target.value })}
+                  placeholder="Centro" className={field} /></label>
+              <label className="text-sm font-semibold">Complemento
+                <input aria-label="Complemento do endereço salvo" value={editing.complement}
+                  onChange={(e) => setEditing({ ...editing, complement: e.target.value })}
+                  placeholder="Apto, bloco…" className={field} /></label>
+              <label className="text-sm font-semibold">Ponto de referência
+                <input aria-label="Referência do endereço salvo" value={editing.reference}
+                  onChange={(e) => setEditing({ ...editing, reference: e.target.value })}
+                  placeholder="Perto de…" className={field} /></label>
+            </div>
+            <div className="mt-4 flex gap-2">
+              <button type="submit" className="min-h-12 flex-1 rounded-2xl bg-[var(--accent)] px-6 py-3 font-extrabold text-white">
+                Salvar endereço
+              </button>
+              <button type="button" onClick={() => setEditing(null)}
+                className="min-h-12 rounded-2xl border border-[var(--border)] px-6 py-3 font-bold">
+                Cancelar
+              </button>
+            </div>
+          </form>
+        ) : (
+          <button type="button" onClick={() => setEditing(emptyAddress())}
+            className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-full border-2 border-[var(--accent)] px-5 py-2.5 font-extrabold text-[var(--accent)]">
+            <FlatIcon name="plus" className="h-[18px] w-[18px]" /> Adicionar endereço
+          </button>
+        )}
+
+        <h3 className="mt-7 flex items-center gap-2 font-[family-name:var(--font-display)] text-xl font-extrabold">
+          <FlatIcon name="receiptCheck" className="h-5 w-5 text-[var(--accent)]" /> Meus pedidos
+        </h3>
+        {account.orders.length === 0 ? (
+          <p className="mt-2 text-sm leading-relaxed text-[var(--dim)]">
+            Você ainda não pediu logado. Quando fizer um pedido, ele fica aqui para acompanhar
+            o status e repetir com um toque.
+          </p>
+        ) : (
+          <ul className="mt-3 space-y-2.5">
+            {account.orders.map((o) => (
+              <li key={o.orderId} className="rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-extrabold">
+                    Pedido nº {o.orderId}
+                    <span className="ml-2 text-sm font-semibold text-[var(--dim)]">
+                      {new Date(o.createdAt).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
+                      {" · "}{o.fulfillment === "entrega" ? "Entrega" : "Retirada"}
+                    </span>
+                  </p>
+                  <SavedOrderStatus saved={o} />
+                </div>
+                <p className="mt-1.5 text-sm leading-relaxed text-[var(--dim)]">
+                  {o.lines.map((l) => `${l.qty}x ${l.name}`).join(" · ")}
+                </p>
+                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-extrabold text-[var(--accent)]">{brl(o.totalCents)}</p>
+                  <button type="button"
+                    onClick={() => {
+                      const note = onRepeat(o);
+                      if (note) setNotice(note);
+                    }}
+                    aria-label={`Repetir pedido ${o.orderId}`}
+                    className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[var(--accent)] px-4 py-2.5 text-sm font-extrabold text-white">
+                    <FlatIcon name="refresh" className="h-4 w-4" /> Repetir pedido
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <button type="button" onClick={onLogout}
+          className="mt-7 inline-flex min-h-11 items-center gap-2 rounded-full border border-[var(--border)] px-5 py-2.5 font-extrabold text-[var(--dim)]">
+          <FlatIcon name="logOut" className="h-[18px] w-[18px]" /> Sair da conta
+        </button>
+        <p className="mt-3 text-xs leading-relaxed text-[var(--dim)]">
+          Demonstração: sua conta fica salva neste aparelho; na versão final, o login Google (OAuth)
+          guarda seus dados na sua conta de verdade.
+        </p>
+      </div>
+    </div>
+  );
+}
 
 /* ---------------- Acessos internos: Admin (dono) x Cozinha/Atendente ---------------- */
 
@@ -1816,9 +2545,17 @@ function Kitchen({ settings, isOwner, onBack, onLogout }: {
                     </p>
                     <p className="text-sm font-semibold" style={{ color: c.solid }}>
                       {o.fulfillment === "entrega"
-                        ? `Entrega: ${o.addressStreet}, ${o.addressNumber}${o.addressComplement ? ` — ${o.addressComplement}` : ""}, ${o.addressNeighborhood}${o.addressReference ? ` (${o.addressReference})` : ""}`
+                        ? `Entrega: ${o.addressStreet}, ${o.addressNumber}${o.addressComplement ? ` — ${o.addressComplement}` : ""}, ${o.addressNeighborhood}${o.addressCep ? ` · CEP ${o.addressCep}` : ""}${o.addressReference ? ` (${o.addressReference})` : ""}`
                         : "Retirada na loja (balcão)"}
                     </p>
+                    {o.fulfillment === "entrega" && (
+                      <p className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-soft)] px-2.5 py-1 text-[13px] font-extrabold text-[var(--accent-deep)]">
+                        <FlatIcon name="bike" className="h-4 w-4" />
+                        Taxa de entrega: {o.deliveryFeeCents > 0 ? brl(o.deliveryFeeCents) : "grátis"}
+                        {o.deliveryDistanceKm != null ? ` · ${kmText(o.deliveryDistanceKm)} estimados pelo CEP` : ""}
+                        {settings.deliveryConfigIsExample ? " · valores de exemplo" : ""}
+                      </p>
+                    )}
                     <ul className="mt-3 space-y-1 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3.5 text-[15px]">
                       {o.lines.map((l, i) => (
                         <li key={i} className="font-semibold">{l.qty}x {l.name}</li>
@@ -1910,6 +2647,12 @@ function Admin({ settings, items, isOwner, onBack, onLogout }: { settings: Setti
   const [confirmDelete, setConfirmDelete] = useState<number | null>(null);
   const [form, setForm] = useState<Settings>(settings);
   const [deliveryFee, setDeliveryFee] = useState(fromCents(settings.deliveryFeeCents));
+  const [deliveryPerKm, setDeliveryPerKm] = useState(fromCents(settings.deliveryPerKmCents));
+  const [deliveryMaxKm, setDeliveryMaxKm] = useState(
+    settings.deliveryMaxKm > 0 ? String(settings.deliveryMaxKm).replace(".", ",") : "",
+  );
+  const [freeDeliveryAbove, setFreeDeliveryAbove] = useState(fromCents(settings.freeDeliveryAboveCents));
+  const [testCep, setTestCep] = useState("");
   const [adminSearch, setAdminSearch] = useState("");
   const [tab, setTab] = useState<"pedidos" | "cardapio" | "loja">("pedidos");
 
@@ -1931,7 +2674,16 @@ function Admin({ settings, items, isOwner, onBack, onLogout }: { settings: Setti
     onSettled: invalidate,
   });
   const saveSettings = useMutation({
-    mutationFn: () => api.saveSettings({ ...form, deliveryFeeCents: toCents(deliveryFee) }),
+    mutationFn: () => {
+      const { hasPix: _hasPix, deliveryConfigIsExample: _isExample, ...rest } = form;
+      return api.saveSettings({
+        ...rest,
+        deliveryFeeCents: toCents(deliveryFee),
+        deliveryPerKmCents: toCents(deliveryPerKm),
+        deliveryMaxKm: parseFloat(deliveryMaxKm.replace(",", ".")) || 0,
+        freeDeliveryAboveCents: toCents(freeDeliveryAbove),
+      });
+    },
     onSuccess: () => setNotice("Textos da loja salvos."),
     onError: (e) => setNotice(e.message),
     onSettled: invalidate,
@@ -2259,8 +3011,67 @@ function Admin({ settings, items, isOwner, onBack, onLogout }: { settings: Setti
                 <input aria-label="Nome do recebedor Pix" {...FIELDS.saveSettings.pixReceiver} value={form.pixReceiver} onChange={(e) => setForm({ ...form, pixReceiver: e.target.value })} className={field} placeholder="Ex.: Espaço Di Roma Pizzaria" /></label>
               <label className="text-sm font-semibold">Cidade do recebedor (Pix)
                 <input aria-label="Cidade do recebedor Pix" {...FIELDS.saveSettings.pixCity} value={form.pixCity} onChange={(e) => setForm({ ...form, pixCity: e.target.value })} className={field} placeholder="Ribeirão Pires" /></label>
-              <label className="text-sm font-semibold">Taxa de entrega (R$) — vazio = grátis
-                <input aria-label="Taxa de entrega" value={deliveryFee} onChange={(e) => setDeliveryFee(e.target.value)} inputMode="decimal" className={field} placeholder="Ex.: 7,00" /></label>
+            </div>
+            <div className="mt-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
+              <h4 className="flex items-center gap-2 font-[family-name:var(--font-display)] text-base font-extrabold">
+                <span aria-hidden className="grid h-8 w-8 place-items-center rounded-full bg-[var(--accent-soft)] text-[var(--accent)]">
+                  <FlatIcon name="bike" className="h-[18px] w-[18px]" />
+                </span>
+                Taxa de entrega calculada pelo CEP
+              </h4>
+              <p className="mt-1.5 text-sm leading-relaxed text-[var(--dim)]">
+                No checkout, o cliente informa o CEP e o sistema calcula a taxa na hora:
+                taxa base + valor por km, com a distância estimada entre o CEP da loja e o do cliente.
+                {settings.deliveryConfigIsExample && (
+                  <> <strong className="text-[var(--accent)]">Os valores abaixo são de exemplo, para demonstração</strong> —
+                  ajuste para os da sua loja e salve.</>
+                )}
+              </p>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <label className="text-sm font-semibold">CEP da loja
+                  <input aria-label="CEP da loja" {...FIELDS.saveSettings.storeCep} value={form.storeCep}
+                    onChange={(e) => setForm({ ...form, storeCep: formatCep(e.target.value) })}
+                    inputMode="numeric" autoComplete="postal-code" className={field} placeholder="00000-000" /></label>
+                <label className="text-sm font-semibold">Taxa base de entrega (R$)
+                  <input aria-label="Taxa base de entrega" value={deliveryFee} onChange={(e) => setDeliveryFee(e.target.value)} inputMode="decimal" className={field} placeholder="Ex.: 5,00" /></label>
+                <label className="text-sm font-semibold">Valor por km (R$)
+                  <input aria-label="Valor por km da entrega" value={deliveryPerKm} onChange={(e) => setDeliveryPerKm(e.target.value)} inputMode="decimal" className={field} placeholder="Ex.: 1,00" /></label>
+                <label className="text-sm font-semibold">Distância máxima de entrega (km) — vazio = sem limite
+                  <input aria-label="Distância máxima de entrega em km" value={deliveryMaxKm} onChange={(e) => setDeliveryMaxKm(e.target.value)} inputMode="decimal" className={field} placeholder="Ex.: 12" /></label>
+                <label className="text-sm font-semibold sm:col-span-2">Frete grátis em pedidos a partir de (R$) — vazio = sem frete grátis
+                  <input aria-label="Frete grátis a partir de" value={freeDeliveryAbove} onChange={(e) => setFreeDeliveryAbove(e.target.value)} inputMode="decimal" className={field} placeholder="Ex.: 120,00" /></label>
+              </div>
+              <div className="mt-4 rounded-2xl bg-[var(--accent-soft)] p-3.5">
+                <label className="block text-sm font-semibold text-[var(--accent-deep)]">Simular: CEP de um cliente
+                  <input aria-label="Simular taxa para um CEP" value={testCep}
+                    onChange={(e) => setTestCep(formatCep(e.target.value))}
+                    inputMode="numeric" placeholder="00000-000" className={field} /></label>
+                {cepDigits(testCep).length === 8 && (() => {
+                  const sim = quoteDelivery(
+                    {
+                      ...settings,
+                      storeCep: form.storeCep,
+                      deliveryFeeCents: toCents(deliveryFee),
+                      deliveryPerKmCents: toCents(deliveryPerKm),
+                      deliveryMaxKm: parseFloat(deliveryMaxKm.replace(",", ".")) || 0,
+                      freeDeliveryAboveCents: toCents(freeDeliveryAbove),
+                    },
+                    testCep,
+                    0,
+                  );
+                  return (
+                    <p role="status" className="mt-2 text-sm font-bold text-[var(--accent-deep)]">
+                      {sim.kind === "out_of_area"
+                        ? sim.note
+                        : `Taxa para ${formatCep(testCep)}: ${sim.feeCents > 0 ? brl(sim.feeCents) : "grátis"} — ${sim.note}`}
+                    </p>
+                  );
+                })()}
+                <p className="mt-2 text-xs leading-relaxed text-[var(--accent-deep)]">
+                  Nesta demonstração a distância é estimada pelo CEP; na versão final, a consulta de
+                  CEP e distância é real. Retirada na loja nunca tem taxa.
+                </p>
+              </div>
             </div>
           </div>
           <div className="rounded-2xl border border-[#1fa855] bg-[var(--bg)] p-4 sm:col-span-2">
@@ -2512,7 +3323,7 @@ function OrdersDashboard({ settings, isOwner }: { settings: Settings; isOwner: b
                   </p>
                   <p className="text-sm text-[var(--dim)]">
                     {o.fulfillment === "entrega"
-                      ? `Entrega: ${o.addressStreet}, ${o.addressNumber}${o.addressComplement ? ` — ${o.addressComplement}` : ""}, ${o.addressNeighborhood}${o.addressReference ? ` (${o.addressReference})` : ""}`
+                      ? `Entrega: ${o.addressStreet}, ${o.addressNumber}${o.addressComplement ? ` — ${o.addressComplement}` : ""}, ${o.addressNeighborhood}${o.addressCep ? ` · CEP ${o.addressCep}` : ""}${o.addressReference ? ` (${o.addressReference})` : ""}`
                       : "Retirada na loja"}
                   </p>
                   <ul className="mt-2 space-y-0.5 text-sm">
@@ -2530,7 +3341,9 @@ function OrdersDashboard({ settings, isOwner }: { settings: Settings; isOwner: b
                       {o.paymentMethod === "dinheiro" && o.changeForCents
                         ? ` · troco para ${brl(o.changeForCents)}`
                         : ""}
-                      {o.deliveryFeeCents > 0 ? ` · taxa ${brl(o.deliveryFeeCents)}` : ""}
+                      {o.fulfillment === "entrega"
+                        ? ` · taxa de entrega ${o.deliveryFeeCents > 0 ? brl(o.deliveryFeeCents) : "grátis"}${o.deliveryDistanceKm != null ? ` (${kmText(o.deliveryDistanceKm)} pelo CEP)` : ""}`
+                        : ""}
                     </p>
                     <p className="text-base font-extrabold">Total{o.hasUnpriced ? " parcial" : ""}: {brl(o.totalCents)}</p>
                   </div>

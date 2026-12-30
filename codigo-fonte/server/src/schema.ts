@@ -18,6 +18,13 @@ export const settings = sqliteTable("settings", {
   logoUrl: text("logo_url").notNull().default(""),
   facebook: text("facebook").notNull().default(""),
   tiktok: text("tiktok").notNull().default(""),
+  /* Taxa de entrega por CEP: CEP da loja, valor por km, distância máxima
+     (em décimos de km; 0 = sem limite) e frete grátis acima de um valor
+     (0 = sem frete grátis). A taxa base é deliveryFeeCents. */
+  storeCep: text("store_cep").notNull().default(""),
+  deliveryPerKmCents: integer("delivery_per_km_cents").notNull().default(0),
+  deliveryMaxKmTenths: integer("delivery_max_km_tenths").notNull().default(0),
+  freeDeliveryAboveCents: integer("free_delivery_above_cents").notNull().default(0),
 });
 
 export const items = sqliteTable("items", {
@@ -61,4 +68,9 @@ export const orders = sqliteTable("orders", {
   createdAt: integer("created_at").notNull(),
   updatedAt: integer("updated_at").notNull(),
   trackingToken: text("tracking_token").notNull().default(""),
+  /* CEP de entrega, distância estimada pelo CEP (décimos de km) e a regra
+     aplicada na taxa — visíveis na confirmação, na Cozinha e no dashboard. */
+  addressCep: text("address_cep").notNull().default(""),
+  deliveryDistanceKmTenths: integer("delivery_distance_km_tenths"),
+  deliveryFeeNote: text("delivery_fee_note").notNull().default(""),
 });
