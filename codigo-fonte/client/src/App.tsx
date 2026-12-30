@@ -818,7 +818,8 @@ export function App() {
                 </span>
                 <input aria-label="Buscar sabor" value={search} onChange={(e) => setSearch(e.target.value)}
                   placeholder="Buscar no cardápio…"
-                  className="w-full rounded-full border border-[var(--border)] bg-[var(--surface)] py-2.5 pl-11 pr-11 text-base text-[var(--text)] outline-none placeholder:text-[#8a838d] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/25" />
+                  style={{ paddingLeft: "3rem" }}
+                  className="w-full rounded-full border border-[var(--border)] bg-[var(--surface)] py-2.5 pl-12 pr-11 text-base text-[var(--text)] outline-none placeholder:text-[#8a838d] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/25" />
                 {search && (
                   <button type="button" aria-label="Limpar busca" onClick={() => setSearch("")}
                     className="absolute right-1.5 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-full text-[var(--dim)]">
@@ -2004,7 +2005,7 @@ function Admin({ settings, items, isOwner, onBack, onLogout }: { settings: Setti
             <FlatIcon name="search" className="h-5 w-5" />
           </span>
           <input aria-label="Buscar item para editar" value={adminSearch} onChange={(e) => setAdminSearch(e.target.value)}
-            placeholder="Buscar item para editar…" className={`${field} mt-0 pl-11`} />
+            placeholder="Buscar item para editar…" style={{ paddingLeft: "3rem" }} className={`${field} mt-0 pl-12`} />
         </div>
 
         {Array.from(new Set(visible.map((i) => i.category))).map((cat) => (

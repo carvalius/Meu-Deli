@@ -1,8 +1,10 @@
-MEU DELI — ARQUIVOS DO SITE (protótipo Espaço Di Roma, versão atualizada)
+MEU DELI — ARQUIVOS DO SITE V3 (protótipo Espaço Di Roma)
 =========================================================================
 
-Versão com a auditoria de layout/interface aplicada (cardápio, checkout,
-confirmação, Admin e Cozinha) e foto em todos os 33 itens do cardápio.
+Versão atual com a auditoria de layout/interface aplicada (cardápio,
+checkout, confirmação, Admin e Cozinha), foto em todos os 33 itens do
+cardápio e correção do espaçamento dos campos de busca (a lupa não cobre
+mais o texto "Buscar no cardápio…").
 
 O QUE TEM NESTE ZIP
 -------------------
