@@ -132,10 +132,10 @@ type SeedItem = [string, string, string, number, number | null, string, string, 
 // [nome, descrição, categoria, preço centavos, promo, selo, imageKey, disponível, destaque]
 const P = "Pizzas promocionais";
 const seedItems: SeedItem[] = [
-  ["Promoção do dia — 1 pizza", "Pizza da promoção do dia nos sabores participantes. Informe o sabor escolhido nas observações do pedido.", "Promoções", 4490, null, "Promoção do dia", "calabresa", true, true],
-  ["2 pizzas + calzone grátis", "Na compra de 2 pizzas da promoção, você ganha 1 calzone (calabresa, frango ou mussarela).", "Promoções", 8990, null, "Calzone grátis", "calzone", true, true],
-  ["2 pizzas + Coca-Cola 1L grátis", "Duas pizzas promocionais acompanhadas de Coca-Cola 1 litro por conta da casa.", "Promoções", 8980, null, "Refrigerante grátis", "portuguesa", true, true],
-  ["Rodízio completo", "Rodízio de pizzas salgadas e doces com refrigerante e água inclusos. Crianças até 8 anos não pagam; de 9 a 11 anos pagam meia. À la carte a partir de R$ 49,00.", "Rodízio", 6490, null, "Com refrigerante e água", "salao", true, true],
+  ["Promoção do dia — 1 pizza", "Pizza da promoção do dia nos sabores participantes. Informe o sabor escolhido nas observações do pedido.", "Promoções", 4490, null, "Promoção do dia", "promo-dia", true, true],
+  ["2 pizzas + calzone grátis", "Na compra de 2 pizzas da promoção, você ganha 1 calzone (calabresa, frango ou mussarela).", "Promoções", 8990, null, "Calzone grátis", "promo-2-pizzas-calzone", true, true],
+  ["2 pizzas + Coca-Cola 1L grátis", "Duas pizzas promocionais acompanhadas de Coca-Cola 1 litro por conta da casa.", "Promoções", 8980, null, "Refrigerante grátis", "promo-2-pizzas-coca", true, true],
+  ["Rodízio completo", "Rodízio de pizzas salgadas e doces com refrigerante e água inclusos. Crianças até 8 anos não pagam; de 9 a 11 anos pagam meia. À la carte a partir de R$ 49,00.", "Rodízio", 6490, null, "Com refrigerante e água", "rodizio", true, true],
   ["Calabresa", "Molho de tomate, mussarela, calabresa fatiada, cebola e orégano.", P, 4990, null, "", "calabresa", true, true],
   ["Marguerita", "Molho de tomate, mussarela, tomate em rodelas, manjericão fresco e orégano.", P, 4990, null, "", "marguerita", true, true],
   ["Portuguesa", "Molho de tomate, mussarela, presunto, ovo, ervilha, cebola e azeitonas.", P, 4990, null, "", "portuguesa", true, true],

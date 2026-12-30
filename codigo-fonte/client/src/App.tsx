@@ -7,15 +7,20 @@ import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
 import type { Actions } from "../../server/src/actions";
 
 const FIELDS = actionFields<typeof Actions>();
+/* Fotos de TODOS os 33 itens regeneradas em 30/12/2026 num padrão fotográfico
+   único, a pedido do dono: fundo branco limpo, vista de cima, item inteiro e
+   centralizado ocupando a mesma proporção do quadro (640×640), mesma luz e
+   mesmo estilo — inclusive promoções, rodízio, calzones e bebidas. */
+import promoDiaImg from "./assets/promo-dia.jpg";
+import promoCalzoneImg from "./assets/promo-2-pizzas-calzone.jpg";
+import promoCocaImg from "./assets/promo-2-pizzas-coca.jpg";
+import rodizioImg from "./assets/rodizio.jpg";
 import calabresaImg from "./assets/calabresa.jpg";
 import margueritaImg from "./assets/marguerita.jpg";
 import portuguesaImg from "./assets/portuguesa.jpg";
 import brigadeiroImg from "./assets/brigadeiro.jpg";
 import calzoneImg from "./assets/calzone.jpg";
 import salaoImg from "./assets/salao.jpg";
-/* Fotos geradas em 30/12/2026 a pedido do dono, num padrão fotográfico único
-   (fundo branco claro, vista de cima, mesma luz) para os itens que não tinham
-   foto — todos os 33 itens do cardápio têm foto. */
 import alhoEOleoImg from "./assets/pizza-alho-e-oleo.jpg";
 import napolitanaImg from "./assets/pizza-napolitana.jpg";
 import paulistaImg from "./assets/pizza-paulista.jpg";
@@ -342,6 +347,8 @@ function SoundControls({ soundOn, onToggle }: { soundOn: boolean; onToggle: (on:
 }
 
 const IMAGES: Record<string, string> = {
+  "promo-dia": promoDiaImg, "promo-2-pizzas-calzone": promoCalzoneImg,
+  "promo-2-pizzas-coca": promoCocaImg, rodizio: rodizioImg,
   calabresa: calabresaImg, marguerita: margueritaImg,
   portuguesa: portuguesaImg, brigadeiro: brigadeiroImg, calzone: calzoneImg, salao: salaoImg,
   "alho-e-oleo": alhoEOleoImg, napolitana: napolitanaImg, paulista: paulistaImg,
@@ -355,9 +362,13 @@ const IMAGES: Record<string, string> = {
   "guarana-1l": guaranaImg, "agua-mineral": aguaMineralImg,
 };
 const IMAGE_LABELS: Record<string, string> = {
-  "": "Sem foto", calabresa: "Pizza calabresa", marguerita: "Pizza marguerita",
+  "": "Sem foto", "promo-dia": "Promoção do dia",
+  "promo-2-pizzas-calzone": "2 pizzas + calzone grátis",
+  "promo-2-pizzas-coca": "2 pizzas + Coca-Cola 1L grátis",
+  rodizio: "Rodízio completo",
+  calabresa: "Pizza calabresa", marguerita: "Pizza marguerita",
   portuguesa: "Pizza portuguesa", brigadeiro: "Pizza de brigadeiro",
-  calzone: "Calzone", salao: "Salão / rodízio",
+  calzone: "Calzone de calabresa", salao: "Rodízio (foto antiga)",
   "alho-e-oleo": "Pizza alho e óleo", napolitana: "Pizza napolitana",
   paulista: "Pizza paulista", bacon: "Pizza de bacon", balacatu: "Pizza balacatu",
   toscana: "Pizza toscana", baiana: "Pizza baiana",
@@ -375,6 +386,10 @@ const IMAGE_LABELS: Record<string, string> = {
 /** Foto do item: URL própria do lojista, foto do catálogo ou, para itens
  *  antigos sem foto cadastrada, a foto padrão do sabor pelo nome. */
 const NAME_IMAGE_KEYS: Record<string, string> = {
+  "promocao do dia — 1 pizza": "promo-dia",
+  "2 pizzas + calzone gratis": "promo-2-pizzas-calzone",
+  "2 pizzas + coca-cola 1l gratis": "promo-2-pizzas-coca",
+  "rodizio completo": "rodizio",
   "alho e oleo": "alho-e-oleo", napolitana: "napolitana", paulista: "paulista",
   bacon: "bacon", balacatu: "balacatu", toscana: "toscana", baiana: "baiana",
   "calabresa 2": "calabresa-sem-cebola", "calabresa sem cebola": "calabresa-sem-cebola",
