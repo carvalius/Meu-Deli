@@ -1,7 +1,19 @@
-MEU DELI — ARQUIVOS DO SITE V5 (protótipo Espaço Di Roma)
+MEU DELI — ARQUIVOS DO SITE V6 (protótipo Espaço Di Roma)
 =========================================================================
 
-Versão atual com duas novidades sobre a V4:
+Versão atual com três ajustes sobre a V5:
+- ACESSO DA LOJA VISÍVEL NO TOPO: botão "Acesso da loja" no topo do
+  cardápio, ao lado do botão Entrar do cliente (também continua no
+  rodapé), abrindo a escolha Admin / Cozinha.
+- ENDEREÇOS DIRETOS POR HASH: abrir o site com #admin ou #cozinha no
+  fim do endereço (ex.: .../#admin) vai direto para o login daquele
+  perfil; o endereço acompanha a navegação. Na versão final na
+  Hostinger, cada perfil entra pelo seu link (/admin e /cozinha).
+- BOTÃO "ENTRAR" SIMPLES: no topo e no checkout aparece só "Entrar";
+  a opção "Entrar com Google" aparece dentro da tela de login, ao
+  clicar em Entrar.
+
+Mantém as novidades da V5:
 - TAXA DE ENTREGA CALCULADA PELO CEP: no checkout o cliente informa o CEP
   e o sistema calcula a taxa na hora (taxa base + valor por km, com a
   distância estimada entre o CEP da loja e o do cliente), somando no total
@@ -14,8 +26,8 @@ Versão atual com duas novidades sobre a V4:
   (CEP 09400-000, base R$ 5,00 + R$ 1,00/km, até 12 km, frete grátis a
   partir de R$ 120,00), rotulados como exemplo na interface — não são
   preços reais da loja.
-- CONTA DO CLIENTE FINAL (Entrar com Google): botão no cardápio e no
-  checkout; nome, e-mail, telefone, endereços salvos (com CEP, já com a
+- CONTA DO CLIENTE FINAL: botão "Entrar" no cardápio e no checkout;
+  ao clicar, a tela de login oferece "Entrar com Google"; nome, e-mail, telefone, endereços salvos (com CEP, já com a
   taxa estimada de cada um) e histórico de pedidos ficam registrados,
   o checkout abre pré-preenchido e dá para repetir um pedido. Nesta
   versão pública a conta fica salva no navegador/aparelho da pessoa
@@ -23,9 +35,9 @@ Versão atual com duas novidades sobre a V4:
   sincronizando entre aparelhos, entra na versão final na Hostinger.
 
 Também mantém as fotos dos 33 itens padronizadas, a auditoria de layout e
-a correção dos campos de busca da V4. A chave de dados locais foi
-atualizada (meu-deli-local-v4) para visitantes antigos receberem a versão
-nova automaticamente.
+a correção dos campos de busca. A chave de dados locais continua
+meu-deli-local-v4 (mesma da V5), então pedidos e a conta do cliente já
+salvos no navegador do visitante são preservados nesta atualização.
 
 O QUE TEM NESTE ZIP
 -------------------
@@ -58,8 +70,9 @@ O QUE FUNCIONA SÓ COM ESTES ARQUIVOS
 ------------------------------------
 - O visual completo: cardápio com foto em todos os itens, checkout com
   taxa de entrega calculada pelo CEP, confirmação, conta do cliente
-  (Entrar com Google), tela de acesso, Admin (incl. configuração da taxa
-  de entrega) e Cozinha, na identidade meu deli com as logos oficiais.
+  (botão Entrar, com Google dentro da tela de login), acesso da loja
+  no topo e por #admin/#cozinha, Admin (incl. configuração da taxa de
+  entrega) e Cozinha, na identidade meu deli com as logos oficiais.
 - Navegação entre as telas e montagem do pedido no navegador.
 - Pedidos, edições do Admin, status da Cozinha e dados da conta do
   cliente funcionando dentro do navegador de cada visitante

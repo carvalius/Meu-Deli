@@ -880,35 +880,89 @@ function Reveal({ children, className = "" }: { children: ReactNode; className?:
   return <div ref={ref} className={`reveal ${className}`}>{children}</div>;
 }
 
+/* Acesso da loja por endereço direto (hash): abrir com #admin ou #cozinha
+   vai à tela de acesso já com aquele perfil selecionado — ou direto ao
+   painel, se já estiver logado nele. Trocar o hash na barra também navega,
+   e a navegação pelos botões atualiza o hash (link compartilhável). */
+type AccessRole = "admin" | "cozinha";
+type AppView = "loja" | "acesso" | AccessRole;
+
+function savedStoreRole(): AccessRole | null {
+  try {
+    const saved = window.localStorage.getItem("diroma-access-role");
+    return saved === "admin" || saved === "cozinha" ? saved : null;
+  } catch { return null; }
+}
+
+/** Tela correspondente ao hash atual; null = hash desconhecido, não mexe. */
+function viewForHash(auth: AccessRole | null): { view: AppView; role: AccessRole } | null {
+  const hash = window.location.hash.replace(/^#\/?/, "").trim().toLowerCase();
+  if (hash === "admin" || hash === "cozinha") {
+    return { view: auth === hash ? hash : "acesso", role: hash };
+  }
+  if (hash === "acesso") return { view: "acesso", role: auth ?? "admin" };
+  if (hash === "" || hash === "cardapio") return { view: "loja", role: auth ?? "admin" };
+  return null;
+}
+
 export function App() {
   const queryClient = useQueryClient();
   const catalog = useQuery({ queryKey: ["catalog"], queryFn: () => api.getCatalog({}) });
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ["catalog"] });
   const seed = useMutation({ mutationFn: () => api.seedCatalog({}), onSettled: invalidate });
 
-  const [view, setView] = useState<"loja" | "acesso" | "admin" | "cozinha">("loja");
-  const [authRole, setAuthRole] = useState<"admin" | "cozinha" | null>(() => {
-    try {
-      const saved = window.localStorage.getItem("diroma-access-role");
-      return saved === "admin" || saved === "cozinha" ? saved : null;
-    } catch { return null; }
-  });
-  const [accessRole, setAccessRole] = useState<"admin" | "cozinha">("admin");
-  const openAccess = (role?: "admin" | "cozinha") => {
-    if (role) setAccessRole(role);
-    // Já logado naquela área: entra direto. Senão, abre o acesso já na porta pedida.
-    setView(authRole && (!role || authRole === role) ? authRole : "acesso");
+  const [authRole, setAuthRole] = useState<AccessRole | null>(() => savedStoreRole());
+  // Espelho síncrono do login: o ouvinte de hash precisa do valor já atualizado
+  // quando o próprio login muda o hash (senão ele voltaria à tela de acesso).
+  const authRef = useRef<AccessRole | null>(authRole);
+  const [view, setView] = useState<AppView>(() => viewForHash(savedStoreRole())?.view ?? "loja");
+  const [accessRole, setAccessRole] = useState<AccessRole>(() => viewForHash(savedStoreRole())?.role ?? "admin");
+
+  const setHash = (hash: string) => {
+    if (window.location.hash === hash) return;
+    if (hash) window.location.hash = hash;
+    else window.history.pushState(null, "", `${window.location.pathname}${window.location.search}`);
   };
-  const enter = (role: "admin" | "cozinha") => {
+  const goLoja = () => { setView("loja"); setHash(""); };
+  const openAccess = (role?: AccessRole) => {
+    const target = role ?? authRef.current ?? accessRole;
+    setAccessRole(target);
+    // Já logado naquela área: entra direto. Senão, abre o acesso já na porta pedida.
+    setView(authRef.current === target ? target : "acesso");
+    setHash(`#${target}`);
+  };
+  const enter = (role: AccessRole) => {
+    authRef.current = role;
     setAuthRole(role);
     try { window.localStorage.setItem("diroma-access-role", role); } catch { /* sem persistência */ }
+    setAccessRole(role);
     setView(role);
+    setHash(`#${role}`);
   };
   const logout = () => {
+    const role = authRef.current ?? accessRole;
+    authRef.current = null;
     setAuthRole(null);
     try { window.localStorage.removeItem("diroma-access-role"); } catch { /* sem persistência */ }
+    setAccessRole(role);
     setView("acesso");
+    setHash(`#${role}`);
   };
+  // Endereço direto: #admin / #cozinha / #acesso, ao abrir e ao trocar o hash.
+  useEffect(() => {
+    const applyHash = () => {
+      const next = viewForHash(authRef.current);
+      if (!next) return;
+      setAccessRole(next.role);
+      setView(next.view);
+    };
+    window.addEventListener("hashchange", applyHash);
+    window.addEventListener("popstate", applyHash);
+    return () => {
+      window.removeEventListener("hashchange", applyHash);
+      window.removeEventListener("popstate", applyHash);
+    };
+  }, []);
   // Trocar de tela sempre volta ao topo (o botão do rodapé abria o acesso fora da vista).
   useEffect(() => { window.scrollTo({ top: 0 }); }, [view]);
   const [search, setSearch] = useState("");
@@ -990,7 +1044,8 @@ export function App() {
       {view === "loja" ? (
         <>
           <Hero settings={settings} account={loggedAccount}
-            onLogin={() => setLoginOpen(true)} onOpenAccount={() => setAccountOpen(true)} />
+            onLogin={() => setLoginOpen(true)} onOpenAccount={() => setAccountOpen(true)}
+            onOpenAccess={() => openAccess()} />
           <main className="mx-auto w-full max-w-7xl px-4 pb-40 sm:px-6">
             {/* Barra única fixa logo abaixo do nome da loja: busca + filtros
                 sempre à mão ao rolar, antes dos cartões informativos. */}
@@ -1114,10 +1169,19 @@ export function App() {
                 Demonstração de catálogo digital com sabores e valores públicos da casa (2026) — não é o canal
                 oficial de pedidos; preços e promoções podem mudar.
               </p>
-              <div className="mt-3">
-                <button type="button" onClick={() => openAccess()}
-                  className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[var(--dim)] underline-offset-4 hover:text-[var(--accent)] hover:underline">
-                  <FlatIcon name="shield" className="h-4 w-4" /> Acesso da loja
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 text-sm font-extrabold text-[var(--text)]">
+                  <FlatIcon name="shield" className="h-4 w-4 text-[var(--accent)]" /> Acesso da loja:
+                </span>
+                <button type="button" onClick={() => openAccess("admin")}
+                  aria-label="Acesso da loja — Admin"
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full border-2 border-[var(--accent)] px-4 py-2 text-sm font-extrabold text-[var(--accent)]">
+                  Admin
+                </button>
+                <button type="button" onClick={() => openAccess("cozinha")}
+                  aria-label="Acesso da loja — Cozinha"
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full border-2 border-[var(--accent)] px-4 py-2 text-sm font-extrabold text-[var(--accent)]">
+                  Cozinha
                 </button>
               </div>
               <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] pt-4">
@@ -1171,24 +1235,25 @@ export function App() {
           )}
         </>
       ) : view === "acesso" ? (
-        <AccessScreen settings={settings} initialRole={accessRole} onBack={() => setView("loja")}
-          onEnter={enter} />
+        <AccessScreen key={accessRole} settings={settings} initialRole={accessRole} onBack={goLoja}
+          onPickRole={(role) => openAccess(role)} onEnter={enter} />
       ) : view === "cozinha" ? (
         <Kitchen settings={settings} isOwner={data?.isOwner ?? false}
-          onBack={() => setView("loja")} onLogout={logout} />
+          onBack={goLoja} onLogout={logout} />
       ) : (
         <Admin settings={settings} items={items} isOwner={data?.isOwner ?? false}
-          onBack={() => setView("loja")} onLogout={logout} />
+          onBack={goLoja} onLogout={logout} />
       )}
     </div>
   );
 }
 
-function Hero({ settings, account, onLogin, onOpenAccount }: {
+function Hero({ settings, account, onLogin, onOpenAccount, onOpenAccess }: {
   settings: Settings;
   account: CustomerAccount | null;
   onLogin: () => void;
   onOpenAccount: () => void;
+  onOpenAccess: () => void;
 }) {
   const firstName = account ? (account.name.trim().split(/\s+/)[0] ?? "") : "";
   return (
@@ -1198,6 +1263,13 @@ function Hero({ settings, account, onLogin, onOpenAccount }: {
           <DeliLogo variant="plain" className="h-10 sm:h-11" />
           <div className="flex flex-wrap items-center gap-2">
             <SocialLinks settings={settings} variant="dark" />
+            {/* Acesso da loja (Admin/Cozinha) visível no topo, discreto ao lado
+                do Entrar do cliente — também no rodapé e por #admin/#cozinha. */}
+            <button type="button" onClick={onOpenAccess}
+              aria-label="Acesso da loja (Admin e Cozinha)"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-white/50 px-3.5 py-2 text-sm font-bold text-white">
+              <FlatIcon name="shield" className="h-4 w-4" /> Acesso da loja
+            </button>
             {account ? (
               <button type="button" onClick={onOpenAccount}
                 aria-label={`Minha conta${firstName ? `, olá ${firstName}` : ""}`}
@@ -1209,8 +1281,8 @@ function Hero({ settings, account, onLogin, onOpenAccount }: {
               </button>
             ) : (
               <button type="button" onClick={onLogin}
-                className="inline-flex min-h-11 items-center gap-2.5 rounded-full bg-white px-4 py-2 font-extrabold text-[#232126]">
-                <GoogleIcon className="h-5 w-5" /> Entrar com Google
+                className="inline-flex min-h-11 items-center rounded-full bg-white px-5 py-2 font-extrabold text-[#232126]">
+                Entrar
               </button>
             )}
           </div>
@@ -1555,12 +1627,14 @@ function CheckoutSheet({ settings, entries, subtotal, account, onSaveAccount, on
                 ) : (
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-4 py-3">
                     <p className="min-w-0 flex-1 text-sm leading-relaxed text-[var(--dim)]">
-                      <strong className="text-[var(--text)]">Já pediu aqui?</strong> Entre com o Google e seus
-                      dados e endereços ficam salvos para a próxima compra. Sem conta, o pedido também funciona.
+                      <strong className="text-[var(--text)]">Já pediu aqui?</strong> Toque em Entrar e use sua
+                      conta Google: seus dados e endereços ficam salvos para a próxima compra. Sem conta, o
+                      pedido também funciona.
                     </p>
                     <button type="button" onClick={onRequestLogin}
-                      className="inline-flex min-h-11 shrink-0 items-center gap-2.5 rounded-full border-2 border-[var(--border)] bg-white px-4 py-2 font-extrabold text-[#232126]">
-                      <GoogleIcon className="h-5 w-5" /> Entrar com Google
+                      aria-label="Entrar na sua conta"
+                      className="inline-flex min-h-11 shrink-0 items-center rounded-full border-2 border-[var(--border)] bg-white px-5 py-2 font-extrabold text-[#232126]">
+                      Entrar
                     </button>
                   </div>
                 )}
@@ -1938,17 +2012,18 @@ function CustomerLoginModal({ settings, existing, onClose, onLogin }: {
 
   return (
     <div className="fixed inset-0 z-[60] flex items-end bg-black/45 sm:items-center sm:justify-center"
-      role="dialog" aria-modal="true" aria-label="Entrar com Google">
+      role="dialog" aria-modal="true" aria-label="Entrar">
       <div className="max-h-[94dvh] w-full overflow-y-auto rounded-t-[28px] bg-white p-5 pb-safe sm:max-w-md sm:rounded-[28px] sm:p-6">
         <div className="flex items-start justify-between gap-3">
           <div>
             <DeliLogo className="h-12" />
             <h2 className="mt-3 font-[family-name:var(--font-display)] text-2xl font-extrabold tracking-tight">
-              Entrar com Google
+              Entrar
             </h2>
             <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">
-              Sua conta de cliente na {settings.name}: dados e endereços salvos para pedir mais rápido,
-              com a taxa de entrega calculada pelo seu CEP, e o histórico dos seus pedidos.
+              Entre com sua conta Google para ter sua conta de cliente na {settings.name}: dados e
+              endereços salvos para pedir mais rápido, com a taxa de entrega calculada pelo seu CEP, e o
+              histórico dos seus pedidos.
             </p>
           </div>
           <button type="button" onClick={onClose} aria-label="Fechar login"
@@ -2272,16 +2347,16 @@ function CustomerAccountSheet({ settings, account, onSave, onLogout, onRepeat, o
 
 /* ---------------- Acessos internos: Admin (dono) x Cozinha/Atendente ---------------- */
 
-type AccessRole = "admin" | "cozinha";
 const DEMO_LOGINS: Record<AccessRole, { user: string; password: string }> = {
   admin: { user: "dono", password: "admin" },
   cozinha: { user: "equipe", password: "cozinha" },
 };
 
-function AccessScreen({ settings, initialRole, onBack, onEnter }: {
+function AccessScreen({ settings, initialRole, onBack, onPickRole, onEnter }: {
   settings: Settings;
   initialRole: AccessRole;
   onBack: () => void;
+  onPickRole: (role: AccessRole) => void;
   onEnter: (role: AccessRole) => void;
 }) {
   const [role, setRole] = useState<AccessRole>(initialRole);
@@ -2297,6 +2372,9 @@ function AccessScreen({ settings, initialRole, onBack, onEnter }: {
     setUser(DEMO_LOGINS[r].user);
     setPassword(DEMO_LOGINS[r].password);
     setError("");
+    // Mantém o endereço em sincronia (#admin / #cozinha); se já estiver
+    // logado naquele perfil, entra direto no painel.
+    onPickRole(r);
   };
 
   const submit = () => {
@@ -2376,9 +2454,10 @@ function AccessScreen({ settings, initialRole, onBack, onEnter }: {
         </button>
         <p className="mt-3 text-center text-xs leading-relaxed text-[var(--dim)]">
           Demonstração: usuário <strong className="font-mono">{demo.user}</strong> · senha{" "}
-          <strong className="font-mono">{demo.password}</strong> (já preenchidos). Na versão final, cada
-          perfil entra pelo seu link — <span className="font-mono">/admin</span> e{" "}
-          <span className="font-mono">/cozinha</span> — com login real no servidor.
+          <strong className="font-mono">{demo.password}</strong> (já preenchidos). Acesso direto pelos
+          endereços <span className="font-mono">#admin</span> e{" "}
+          <span className="font-mono">#cozinha</span>; na versão final, cada perfil entra pelo seu link
+          com login real no servidor.
         </p>
       </form>
     </div>
@@ -2493,7 +2572,7 @@ function Kitchen({ settings, isOwner, onBack, onLogout }: {
         {!isOwner ? (
           <p className="mt-5 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-5 leading-relaxed text-[var(--dim)]">
             Demonstração: a fila real, com dados dos clientes, só abre para o dono neste protótipo. Na versão
-            final, o login da equipe é verificado no servidor e abre esta fila no link /cozinha.
+            final, o login da equipe é verificado no servidor e abre esta fila no endereço #cozinha.
           </p>
         ) : ordersQuery.isPending ? (
           <p className="py-10 text-center text-[var(--dim)]">Carregando a fila…</p>
@@ -2730,7 +2809,7 @@ function Admin({ settings, items, isOwner, onBack, onLogout }: { settings: Setti
       <div className="mt-4 grid items-start gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
         <aside className="rounded-3xl bg-[var(--accent)] p-5 text-white lg:sticky lg:top-4">
           <DeliLogo variant="plain" className="h-16" />
-          <p className="mt-3 font-mono text-xs font-bold uppercase tracking-wide text-white/85">Acesso do dono · /admin</p>
+          <p className="mt-3 font-mono text-xs font-bold uppercase tracking-wide text-white/85">Acesso do dono · #admin</p>
           <h1 className="mt-1 font-[family-name:var(--font-display)] text-2xl font-extrabold tracking-tight">Admin — dono da loja</h1>
           <p className="mt-1.5 text-sm leading-relaxed text-white/85">
             Dashboard de vendas, cardápio, configurações e chave Pix — só o dono.
