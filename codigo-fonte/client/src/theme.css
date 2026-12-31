@@ -130,6 +130,30 @@ html { scroll-behavior: smooth; }
 body { font-family: var(--font-sans); background: #ffffff; }
 ::selection { background: var(--accent); color: #fff; }
 
+/* Campos de formulário sem o risco retangular ao redor do bloco
+   (label + input): nada de outline de foco do navegador nem de
+   highlight de toque envolvendo o bloco inteiro, em nenhum formulário
+   (checkout, conta/login, Admin, Cozinha). O destaque de foco fica só
+   no próprio campo: borda framboesa suave com sombra discreta,
+   visível para quem navega por teclado. */
+label, fieldset, input, textarea, select, button, summary, a {
+  -webkit-tap-highlight-color: transparent;
+}
+label:focus, label:focus-visible, label:focus-within,
+fieldset:focus, fieldset:focus-visible, fieldset:focus-within {
+  outline: none;
+}
+input, textarea, select {
+  outline: none;
+}
+input:focus, input:focus-visible,
+textarea:focus, textarea:focus-visible,
+select:focus, select:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgb(194 24 79 / 0.18);
+}
+
 /* Alerta visual de pedido novo na Cozinha: pulso suave no cartão. */
 @keyframes new-order-pulse {
   0%, 100% { transform: scale(1); }

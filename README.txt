@@ -1,7 +1,7 @@
-MEU DELI — ARQUIVOS DO SITE V7 (protótipo Espaço Di Roma)
+MEU DELI — ARQUIVOS DO SITE V8 (protótipo Espaço Di Roma)
 =========================================================================
 
-Versão atual com as correções da auditoria completa de 30/12/2026 sobre a V6: total parcial rotulado quando há item com preço a confirmar, lista do Admin legível no celular, validações que limpam ao corrigir, CEP fora da área sem taxa/total absurdos, filtro rolando até os itens, folhas sem corte, barra de sons sem cobrir cartões, Cozinha sem dados pessoais e sessões separadas, Google em 1 toque, timeline de retirada própria, status unificados, CEP autopreenchendo rua/bairro. Mantém os ajustes da V6:
+Versão atual com a remoção do risco/contorno retangular de foco ao redor dos blocos de campo em todos os formulários (checkout, conta/login, Admin, Cozinha), sobre a V7 com as correções da auditoria completa de 30/12/2026: total parcial rotulado quando há item com preço a confirmar, lista do Admin legível no celular, validações que limpam ao corrigir, CEP fora da área sem taxa/total absurdos, filtro rolando até os itens, folhas sem corte, barra de sons sem cobrir cartões, Cozinha sem dados pessoais e sessões separadas, Google em 1 toque, timeline de retirada própria, status unificados, CEP autopreenchendo rua/bairro. Mantém os ajustes da V6:
 - ACESSO DA LOJA VISÍVEL NO TOPO: botão "Acesso da loja" no topo do
   cardápio, ao lado do botão Entrar do cliente (também continua no
   rodapé), abrindo a escolha Admin / Cozinha.
