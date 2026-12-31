@@ -1,7 +1,7 @@
-MEU DELI — ARQUIVOS DO SITE V8 (protótipo Espaço Di Roma)
+MEU DELI — ARQUIVOS DO SITE V9 (protótipo Espaço Di Roma)
 =========================================================================
 
-Versão atual com a remoção do risco/contorno retangular de foco ao redor dos blocos de campo em todos os formulários (checkout, conta/login, Admin, Cozinha), sobre a V7 com as correções da auditoria completa de 30/12/2026: total parcial rotulado quando há item com preço a confirmar, lista do Admin legível no celular, validações que limpam ao corrigir, CEP fora da área sem taxa/total absurdos, filtro rolando até os itens, folhas sem corte, barra de sons sem cobrir cartões, Cozinha sem dados pessoais e sessões separadas, Google em 1 toque, timeline de retirada própria, status unificados, CEP autopreenchendo rua/bairro. Mantém os ajustes da V6:
+Versão atual com o banner do rodízio presencial: o rodízio saiu dos itens compráveis (cardápio com 32 itens) e virou banner chamativo no catálogo, somente no local, clicável para reserva no WhatsApp da loja, editável no Admin (ligar/desligar, título, texto, preço, WhatsApp e imagem). Mantém a remoção do risco/contorno retangular de foco ao redor dos blocos de campo em todos os formulários (checkout, conta/login, Admin, Cozinha), sobre a V7 com as correções da auditoria completa de 30/12/2026: total parcial rotulado quando há item com preço a confirmar, lista do Admin legível no celular, validações que limpam ao corrigir, CEP fora da área sem taxa/total absurdos, filtro rolando até os itens, folhas sem corte, barra de sons sem cobrir cartões, Cozinha sem dados pessoais e sessões separadas, Google em 1 toque, timeline de retirada própria, status unificados, CEP autopreenchendo rua/bairro. Mantém os ajustes da V6:
 - ACESSO DA LOJA VISÍVEL NO TOPO: botão "Acesso da loja" no topo do
   cardápio, ao lado do botão Entrar do cliente (também continua no
   rodapé), abrindo a escolha Admin / Cozinha.
@@ -34,7 +34,7 @@ Mantém as novidades da V5:
   (nunca pedimos a senha do Gmail); o login Google de verdade (OAuth),
   sincronizando entre aparelhos, entra na versão final na Hostinger.
 
-Também mantém as fotos dos 33 itens padronizadas, a auditoria de layout e
+Também mantém as fotos dos 32 itens padronizadas, a auditoria de layout e
 a correção dos campos de busca. A chave de dados locais continua
 meu-deli-local-v4 (mesma da V5), então pedidos e a conta do cliente já
 salvos no navegador do visitante são preservados nesta atualização.

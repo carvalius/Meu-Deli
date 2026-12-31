@@ -25,6 +25,16 @@ export const settings = sqliteTable("settings", {
   deliveryPerKmCents: integer("delivery_per_km_cents").notNull().default(0),
   deliveryMaxKmTenths: integer("delivery_max_km_tenths").notNull().default(0),
   freeDeliveryAboveCents: integer("free_delivery_above_cents").notNull().default(0),
+  /* Banner do rodízio presencial: informativo e clicável para reserva no
+     WhatsApp da loja — NUNCA é item comprável do cardápio/carrinho.
+     banner_whatsapp vazio = usa o WhatsApp principal da loja;
+     banner_image_url vazio = imagem padrão do sistema. */
+  bannerEnabled: integer("banner_enabled").notNull().default(1),
+  bannerTitle: text("banner_title").notNull().default("Rodízio presencial"),
+  bannerText: text("banner_text").notNull().default(""),
+  bannerPriceCents: integer("banner_price_cents").notNull().default(0),
+  bannerWhatsapp: text("banner_whatsapp").notNull().default(""),
+  bannerImageUrl: text("banner_image_url").notNull().default(""),
 });
 
 export const items = sqliteTable("items", {

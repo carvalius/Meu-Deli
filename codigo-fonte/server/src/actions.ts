@@ -40,6 +40,12 @@ const settingsShape = z.object({
   deliveryMaxKm: z.number(),
   freeDeliveryAboveCents: z.number(),
   deliveryConfigIsExample: z.boolean(),
+  bannerEnabled: z.boolean(),
+  bannerTitle: z.string(),
+  bannerText: z.string(),
+  bannerPriceCents: z.number(),
+  bannerWhatsapp: z.string(),
+  bannerImageUrl: z.string(),
 });
 
 const paymentMethodShape = z.enum(["pix", "credito_maquininha", "debito_maquininha", "dinheiro"]);
@@ -247,7 +253,6 @@ const seedItems: SeedItem[] = [
   ["Promoção do dia — 1 pizza", "Pizza da promoção do dia nos sabores participantes. Informe o sabor escolhido nas observações do pedido.", "Promoções", 4490, null, "Promoção do dia", "promo-dia", true, true],
   ["2 pizzas + calzone grátis", "Na compra de 2 pizzas da promoção, você ganha 1 calzone (calabresa, frango ou mussarela).", "Promoções", 8990, null, "Calzone grátis", "promo-2-pizzas-calzone", true, true],
   ["2 pizzas + Coca-Cola 1L grátis", "Duas pizzas promocionais acompanhadas de Coca-Cola 1 litro por conta da casa.", "Promoções", 8980, null, "Refrigerante grátis", "promo-2-pizzas-coca", true, true],
-  ["Rodízio completo", "Rodízio de pizzas salgadas e doces com refrigerante e água inclusos. Crianças até 8 anos não pagam; de 9 a 11 anos pagam meia. À la carte a partir de R$ 49,00.", "Rodízio", 6490, null, "Com refrigerante e água", "rodizio", true, true],
   ["Calabresa", "Molho de tomate, mussarela, calabresa fatiada, cebola e orégano.", P, 4990, null, "", "calabresa", true, true],
   ["Marguerita", "Molho de tomate, mussarela, tomate em rodelas, manjericão fresco e orégano.", P, 4990, null, "", "marguerita", true, true],
   ["Portuguesa", "Molho de tomate, mussarela, presunto, ovo, ervilha, cebola e azeitonas.", P, 4990, null, "", "portuguesa", true, true],
@@ -301,6 +306,12 @@ const seedSettings = {
   deliveryPerKmCents: 0,
   deliveryMaxKmTenths: 0,
   freeDeliveryAboveCents: 0,
+  bannerEnabled: 1,
+  bannerTitle: "Rodízio presencial",
+  bannerText: "Pizzas salgadas e doces à vontade, com refrigerante e água inclusos. Crianças até 8 anos não pagam; de 9 a 11 anos pagam meia. O rodízio é só no local — não entra no pedido online. Reserve sua mesa pelo WhatsApp!",
+  bannerPriceCents: 6490,
+  bannerWhatsapp: "",
+  bannerImageUrl: "",
 };
 
 export const Actions = {
@@ -335,14 +346,24 @@ export const Actions = {
               deliveryMaxKm: cfg.maxKm,
               freeDeliveryAboveCents: cfg.freeAboveCents,
               deliveryConfigIsExample: cfg.isExample,
+              bannerEnabled: s.bannerEnabled === 1,
+              bannerTitle: s.bannerTitle,
+              bannerText: s.bannerText,
+              bannerPriceCents: s.bannerPriceCents,
+              bannerWhatsapp: s.bannerWhatsapp,
+              bannerImageUrl: s.bannerImageUrl,
             }
           : null,
-        items: rows.map((r) => ({
+        // Rodízio é só presencial (banner de reserva): nunca volta como
+        // item comprável do cardápio, mesmo se existir linha antiga.
+        items: rows
+          .filter((r) => !/rod[ií]zio/i.test(`${r.category} ${r.name}`))
+          .map((r) => ({
           id: r.id, name: r.name, description: r.description, category: r.category,
           priceCents: r.priceCents, promoPriceCents: r.promoPriceCents, badge: r.badge,
           imageKey: r.imageKey, imageUrl: r.imageUrl,
-          available: r.available === 1, featured: r.featured === 1, sortOrder: r.sortOrder,
-        })),
+            available: r.available === 1, featured: r.featured === 1, sortOrder: r.sortOrder,
+          })),
         isOwner: ctx.viewer ? ctx.viewer.isOwner : false,
       };
     },
@@ -429,14 +450,22 @@ export const Actions = {
       deliveryPerKmCents: z.number().int().min(0).max(100000),
       deliveryMaxKm: z.number().min(0).max(200),
       freeDeliveryAboveCents: z.number().int().min(0).max(1000000),
+      bannerEnabled: z.boolean(),
+      bannerTitle: z.string().trim().max(80),
+      bannerText: z.string().trim().max(400),
+      bannerPriceCents: z.number().int().min(0).max(1000000),
+      bannerWhatsapp: z.string().trim().max(20),
+      bannerImageUrl: z.string().trim().max(600),
     }),
     response: z.object({ ok: z.boolean() }),
     async handler(ctx, args) {
       requireOwner(ctx);
       const db = ctx.db<typeof schema>();
-      const { deliveryMaxKm, ...rest } = args;
+      const { deliveryMaxKm, bannerEnabled, ...rest } = args;
       const values = {
         ...rest,
+        bannerEnabled: bannerEnabled ? 1 : 0,
+        bannerWhatsapp: args.bannerWhatsapp.replace(/\D/g, ""),
         whatsapp: args.whatsapp.replace(/\D/g, ""),
         notificationWhatsapp: args.notificationWhatsapp.replace(/\D/g, ""),
         storeCep: formatCep(args.storeCep),
@@ -555,6 +584,9 @@ export const Actions = {
       const lines = args.lines.map((l) => {
         const item = byId.get(l.itemId);
         if (!item) throw new Error("Um dos itens do pedido não existe mais no cardápio.");
+        if (/rod[ií]zio/i.test(`${item.category} ${item.name}`)) {
+          throw new Error("O rodízio é somente presencial e não entra no pedido online. Reserve pelo WhatsApp da loja no banner do cardápio.");
+        }
         if (item.available !== 1) throw new Error(`"${item.name}" está esgotado hoje. Remova do pedido para continuar.`);
         return {
           itemId: item.id,

@@ -15,6 +15,10 @@ import promoDiaImg from "./assets/promo-dia.jpg";
 import promoCalzoneImg from "./assets/promo-2-pizzas-calzone.jpg";
 import promoCocaImg from "./assets/promo-2-pizzas-coca.jpg";
 import rodizioImg from "./assets/rodizio.jpg";
+/* Banner do rodízio presencial (gerado em 31/12/2026 a pedido do dono):
+   várias pizzas sendo servidas na mesa. O lojista pode trocar a imagem
+   no Admin; sem imagem própria, vale esta. */
+import bannerRodizioImg from "./assets/banner-rodizio.webp";
 import calabresaImg from "./assets/calabresa.jpg";
 import margueritaImg from "./assets/marguerita.jpg";
 import portuguesaImg from "./assets/portuguesa.jpg";
@@ -1220,6 +1224,7 @@ export function App() {
                 ))}
               </div>
             </section>
+            <RodizioBanner settings={settings} />
             <InfoStrip settings={settings} />
 
             <div ref={itemsRef} className="scroll-mt-36">
@@ -1290,14 +1295,21 @@ export function App() {
                 <h2 className="mt-3 font-[family-name:var(--font-display)] text-[26px] font-extrabold tracking-tight">Rodízio de segunda a segunda</h2>
                 <p className="mt-2 max-w-2xl leading-relaxed text-[var(--dim)]">{settings.about}</p>
                 <ul className="mt-4 space-y-1.5 text-sm text-[var(--dim)]">
-                  <li>Rodízio completo: <strong className="text-[var(--accent)]">{brl(6490)}</strong> com refrigerante e água</li>
+                  <li>Rodízio completo{settings.bannerPriceCents > 0 && <>: <strong className="text-[var(--accent)]">{brl(settings.bannerPriceCents)}</strong></>} com refrigerante e água — <strong className="text-[var(--text)]">somente presencial, no local</strong></li>
                   <li>Crianças até 8 anos não pagam · 9 a 11 anos pagam meia</li>
                   <li>À la carte a partir de {brl(4900)}</li>
                 </ul>
-                <a href="#cardapio"
-                  className="mt-5 inline-flex items-center gap-2 rounded-full bg-[var(--accent)] px-6 py-3 font-extrabold text-white">
-                  <FlatIcon name="bag" className="h-[18px] w-[18px]" /> Pedir pelo catálogo
-                </a>
+                <div className="mt-5 flex flex-wrap gap-2.5">
+                  <a href={rodizioReserveLink(settings)} target="_blank" rel="noreferrer"
+                    aria-label="Reservar o rodízio presencial pelo WhatsApp da loja"
+                    className="inline-flex min-h-12 items-center gap-2 rounded-full bg-[#128c4b] px-6 py-3 font-extrabold text-white">
+                    <SocialIcon network="whatsapp" /> Reservar rodízio no WhatsApp
+                  </a>
+                  <a href="#cardapio"
+                    className="inline-flex min-h-12 items-center gap-2 rounded-full bg-[var(--accent)] px-6 py-3 font-extrabold text-white">
+                    <FlatIcon name="bag" className="h-[18px] w-[18px]" /> Pedir pelo catálogo
+                  </a>
+                </div>
               </section>
             </Reveal>
 
@@ -1493,6 +1505,71 @@ function InfoStrip({ settings }: { settings: Settings }) {
         </div>
       ))}
     </section>
+  );
+}
+
+/** Link de reserva do rodízio: WhatsApp DA LOJA (campo próprio do banner
+    ou, vazio, o WhatsApp principal), com mensagem de reserva preenchida. */
+function rodizioReserveLink(settings: Settings): string {
+  const phone = settings.bannerWhatsapp || settings.whatsapp;
+  const price = settings.bannerPriceCents > 0 ? ` (${brl(settings.bannerPriceCents)} completo, com refrigerante e água)` : "";
+  const message =
+    `Olá, ${settings.name}! Quero reservar o rodízio presencial${price}.\n` +
+    "Nome: \nQuantas pessoas: \nDia e horário: \n" +
+    "Pode confirmar a reserva para mim? Obrigado!";
+  return waLink(phone, message);
+}
+
+/** Banner chamativo do rodízio: informativo e clicável para reservar no
+    WhatsApp da loja. NÃO é item do cardápio — não entra no carrinho nem
+    no pedido online; o rodízio é vendido só presencialmente, no local.
+    Título, texto, preço, WhatsApp e imagem são editáveis no Admin. */
+function RodizioBanner({ settings }: { settings: Settings }) {
+  if (!settings.bannerEnabled) return null;
+  const phone = settings.bannerWhatsapp || settings.whatsapp;
+  return (
+    <Reveal className="pt-5">
+      <a href={rodizioReserveLink(settings)} target="_blank" rel="noreferrer"
+        aria-label={`${settings.bannerTitle || "Rodízio presencial"}${settings.bannerPriceCents > 0 ? `, ${brl(settings.bannerPriceCents)} completo com refrigerante e água` : ""}. Somente no local — toque para reservar pelo WhatsApp da loja${phone ? ` (${formatPhone(phone)})` : ""}`}
+        className="group block overflow-hidden rounded-3xl border-2 border-[var(--accent)] bg-[var(--surface)] shadow-[0_18px_36px_-20px_rgba(194,24,79,0.55)]">
+        <span className="relative block">
+          <img src={settings.bannerImageUrl || bannerRodizioImg}
+            alt="Várias pizzas sendo servidas na mesa do rodízio"
+            className="h-52 w-full object-cover sm:h-72" loading="lazy" />
+          <span className="absolute left-3.5 top-3.5 rounded-full bg-[var(--accent)] px-3.5 py-1.5 text-[13px] font-extrabold uppercase tracking-wide text-white">
+            Somente presencial
+          </span>
+          {settings.bannerPriceCents > 0 && (
+            <span className="absolute bottom-3.5 right-3.5 rounded-2xl bg-white px-4 py-2 text-right shadow-lg">
+              <span className="block text-[11px] font-extrabold uppercase tracking-wide text-[var(--dim)]">Rodízio completo</span>
+              <span className="block font-[family-name:var(--font-display)] text-2xl font-black leading-none text-[var(--accent)]">
+                {brl(settings.bannerPriceCents)}
+              </span>
+            </span>
+          )}
+        </span>
+        <span className="block p-5 sm:p-6">
+          <span className="block font-[family-name:var(--font-display)] text-[26px] font-extrabold leading-tight tracking-tight sm:text-3xl">
+            {settings.bannerTitle || "Rodízio presencial"}
+          </span>
+          {settings.bannerText && (
+            <span className="mt-1.5 block max-w-2xl leading-relaxed text-[var(--dim)]">{settings.bannerText}</span>
+          )}
+          <span className="mt-3 flex flex-wrap gap-1.5">
+            <span className="rounded-full bg-[var(--accent-soft)] px-3 py-1 text-[13px] font-extrabold text-[var(--accent)]">
+              Só no local — não entra no pedido online
+            </span>
+            <span className="rounded-full bg-[var(--accent-soft)] px-3 py-1 text-[13px] font-extrabold text-[var(--accent)]">
+              Refrigerante e água inclusos
+            </span>
+          </span>
+          <span className="mt-4 inline-flex min-h-12 items-center gap-2.5 rounded-full bg-[#128c4b] px-6 py-3 font-extrabold text-white transition-transform group-hover:scale-[1.02]">
+            <SocialIcon network="whatsapp" />
+            Reservar pelo WhatsApp{phone ? ` · ${formatPhone(phone)}` : ""}
+          </span>
+        </span>
+      </a>
+    </Reveal>
   );
 }
 
@@ -3039,6 +3116,7 @@ function Admin({ settings, items, isOwner, onBack, onLogout }: { settings: Setti
     settings.deliveryMaxKm > 0 ? String(settings.deliveryMaxKm).replace(".", ",") : "",
   );
   const [freeDeliveryAbove, setFreeDeliveryAbove] = useState(fromCents(settings.freeDeliveryAboveCents));
+  const [bannerPrice, setBannerPrice] = useState(fromCents(settings.bannerPriceCents));
   const [testCep, setTestCep] = useState("");
   const [adminSearch, setAdminSearch] = useState("");
   const [tab, setTab] = useState<"pedidos" | "cardapio" | "loja">("pedidos");
@@ -3069,6 +3147,7 @@ function Admin({ settings, items, isOwner, onBack, onLogout }: { settings: Setti
         deliveryPerKmCents: toCents(deliveryPerKm),
         deliveryMaxKm: parseFloat(deliveryMaxKm.replace(",", ".")) || 0,
         freeDeliveryAboveCents: toCents(freeDeliveryAbove),
+        bannerPriceCents: toCents(bannerPrice),
       });
     },
     onSuccess: () => setNotice("Textos da loja salvos."),
@@ -3105,6 +3184,18 @@ function Admin({ settings, items, isOwner, onBack, onLogout }: { settings: Setti
     },
     onError: (e) => setNotice(e.message),
     onSettled: invalidate,
+  });
+
+  const uploadBanner = useMutation({
+    mutationFn: async (file: File) => {
+      const { dataBase64, mimeType } = await fileToBase64(file);
+      return api.uploadImage({ dataBase64, mimeType });
+    },
+    onSuccess: ({ url }) => {
+      setForm((f) => ({ ...f, bannerImageUrl: url }));
+      setNotice("Imagem do banner enviada. Toque em Salvar alterações para ela aparecer no catálogo.");
+    },
+    onError: (e) => setNotice(e.message),
   });
 
   const visible = items.filter((i) => !adminSearch || norm(i.name).includes(norm(adminSearch)));
@@ -3470,6 +3561,69 @@ function Admin({ settings, items, isOwner, onBack, onLogout }: { settings: Setti
                   Nesta demonstração a distância é estimada pelo CEP; na versão final, a consulta de
                   CEP e distância é real. Retirada na loja nunca tem taxa.
                 </p>
+              </div>
+            </div>
+          </div>
+          <div className="rounded-2xl border border-[var(--accent)]/40 bg-[var(--bg)] p-4 sm:col-span-2">
+            <h3 className="font-[family-name:var(--font-display)] text-lg font-bold">Banner do rodízio presencial</h3>
+            <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">
+              O rodízio <strong className="text-[var(--text)]">não é vendido pelo sistema</strong> — é só para quem
+              chega no local. Por isso ele não fica no cardápio nem entra no carrinho: aparece como um banner
+              chamativo no catálogo, clicável para o cliente reservar pelo WhatsApp da loja.
+              Desligue o banner se a sua loja não tiver rodízio.
+            </p>
+            <label className="mt-3 flex items-center gap-2.5 text-sm font-bold">
+              <input type="checkbox" aria-label="Mostrar o banner do rodízio no catálogo" checked={form.bannerEnabled}
+                onChange={(e) => setForm({ ...form, bannerEnabled: e.target.checked })}
+                className="h-5 w-5 accent-[#c2184f]" />
+              Mostrar o banner do rodízio no catálogo
+            </label>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <label className="text-sm font-semibold">Título do banner
+                <input aria-label="Título do banner do rodízio" {...FIELDS.saveSettings.bannerTitle}
+                  value={form.bannerTitle} onChange={(e) => setForm({ ...form, bannerTitle: e.target.value })}
+                  className={field} placeholder="Ex.: Rodízio presencial" /></label>
+              <label className="text-sm font-semibold">Preço do rodízio completo (R$) — vazio = não mostrar preço
+                <input aria-label="Preço do rodízio" value={bannerPrice}
+                  onChange={(e) => setBannerPrice(e.target.value)} inputMode="decimal"
+                  className={field} placeholder="Ex.: 64,90" /></label>
+              <label className="text-sm font-semibold sm:col-span-2">Texto do banner
+                <textarea aria-label="Texto do banner do rodízio" {...FIELDS.saveSettings.bannerText}
+                  value={form.bannerText} onChange={(e) => setForm({ ...form, bannerText: e.target.value })}
+                  rows={3} className={field}
+                  placeholder="Ex.: Pizzas salgadas e doces à vontade, com refrigerante e água inclusos. Só no local — reserve pelo WhatsApp!" /></label>
+              <label className="text-sm font-semibold sm:col-span-2">WhatsApp de reserva do rodízio (com DDD) — vazio = WhatsApp principal da loja
+                <input aria-label="WhatsApp de reserva do rodízio" {...FIELDS.saveSettings.bannerWhatsapp}
+                  value={form.bannerWhatsapp} onChange={(e) => setForm({ ...form, bannerWhatsapp: e.target.value })}
+                  inputMode="tel" className={field} placeholder={`Ex.: ${form.whatsapp || "5511957805064"}`} /></label>
+            </div>
+            <div className="mt-4 flex flex-wrap items-center gap-4">
+              <img src={form.bannerImageUrl || bannerRodizioImg} alt="Prévia da imagem do banner do rodízio"
+                className="h-24 w-40 shrink-0 rounded-2xl object-cover" />
+              <div className="min-w-0 flex-1">
+                <label className="block text-sm font-semibold">
+                  {form.bannerImageUrl ? "Trocar a imagem do banner" : "Enviar imagem própria do banner (opcional)"}
+                  <input aria-label="Enviar imagem do banner do rodízio" type="file"
+                    accept="image/jpeg,image/png,image/webp" className={field}
+                    disabled={uploadBanner.isPending}
+                    onChange={(e: ChangeEvent<HTMLInputElement>) => {
+                      const f = e.target.files?.[0];
+                      if (f) uploadBanner.mutate(f);
+                      e.target.value = "";
+                    }} />
+                </label>
+                {uploadBanner.isPending && <p className="mt-2 text-sm font-semibold text-[var(--dim)]">Enviando imagem…</p>}
+                {form.bannerImageUrl ? (
+                  <button type="button" onClick={() => setForm({ ...form, bannerImageUrl: "" })}
+                    className="mt-2 rounded-full border border-[var(--border)] px-4 py-2 text-sm font-bold text-[var(--accent)]">
+                    Voltar à imagem padrão
+                  </button>
+                ) : (
+                  <p className="mt-2 text-xs text-[var(--dim)]">
+                    Sem imagem própria, o banner usa a foto padrão do sistema (várias pizzas sendo servidas na mesa).
+                    Prefira uma imagem larga, horizontal.
+                  </p>
+                )}
               </div>
             </div>
           </div>
