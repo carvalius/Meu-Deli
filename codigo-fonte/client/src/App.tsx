@@ -66,22 +66,36 @@ const PAYMENT_LABELS: Record<PaymentMethod, string> = {
   debito_maquininha: "Cartão de débito na maquininha",
   dinheiro: "Dinheiro",
 };
+/* Nomes de status ÚNICOS em todo o sistema (cardápio, confirmação, Admin,
+   Cozinha e prévia do WhatsApp usam exatamente estas palavras). */
 const STATUS_LABELS: Record<OrderStatus, string> = {
   recebido: "Aceito",
   em_preparo: "Em preparação",
-  pronto: "Finalizado (pronto)",
+  pronto: "Pronto",
   saiu_entrega: "Saiu para entrega",
-  concluido: "Entregue / concluído",
+  concluido: "Entregue",
   cancelado: "Cancelado",
 };
 const STATUS_SHORT: Record<OrderStatus, string> = {
   recebido: "Aceito",
   em_preparo: "Preparação",
-  pronto: "Finalizado",
+  pronto: "Pronto",
   saiu_entrega: "Saiu",
   concluido: "Entregue",
   cancelado: "Cancelado",
 };
+/** Rótulo do status já pensando em entrega x retirada (retirada nunca
+    "sai para entrega" nem termina em "Entregue"). */
+function statusLabel(status: OrderStatus, fulfillment?: "entrega" | "retirada"): string {
+  if (status === "pronto") return fulfillment === "retirada" ? "Pronto para retirada" : "Pronto para entrega";
+  if (status === "concluido" && fulfillment === "retirada") return "Retirado";
+  return STATUS_LABELS[status];
+}
+function statusShort(status: OrderStatus, fulfillment?: "entrega" | "retirada"): string {
+  if (status === "pronto") return fulfillment === "retirada" ? "Pronto p/ retirada" : "Pronto";
+  if (status === "concluido" && fulfillment === "retirada") return "Retirado";
+  return STATUS_SHORT[status];
+}
 const STATUS_FLOW: OrderStatus[] = ["recebido", "em_preparo", "pronto", "saiu_entrega", "concluido"];
 
 /* Cores oficiais do processo do pedido:
@@ -170,7 +184,7 @@ function nextStatusOf(o: { status: OrderStatus; fulfillment: "entrega" | "retira
   return i >= 0 && i + 1 < STATUS_FLOW.length ? STATUS_FLOW[i + 1] : undefined;
 }
 
-function StatusBadge({ status }: { status: OrderStatus }) {
+function StatusBadge({ status, fulfillment }: { status: OrderStatus; fulfillment?: "entrega" | "retirada" }) {
   const c = STATUS_COLORS[status];
   return (
     <span className="inline-flex items-center gap-1.5 rounded-full py-1 pl-2 pr-3 text-xs font-extrabold"
@@ -179,7 +193,7 @@ function StatusBadge({ status }: { status: OrderStatus }) {
         style={{ backgroundColor: c.solid }}>
         <FlatIcon name={STATUS_ICONS[status]} className="h-3 w-3" />
       </span>
-      {STATUS_LABELS[status]}
+      {statusLabel(status, fulfillment)}
     </span>
   );
 }
@@ -211,7 +225,7 @@ function OrderTimeline({ status, fulfillment }: { status: OrderStatus; fulfillme
     : STATUS_FLOW;
   const current = steps.indexOf(status);
   return (
-    <ol className="flex items-start" aria-label={`Status do pedido: ${STATUS_LABELS[status]}`}>
+    <ol className="flex items-start" aria-label={`Status do pedido: ${statusLabel(status, fulfillment)}`}>
       {steps.map((s, i) => {
         const c = STATUS_COLORS[s];
         const done = i < current;
@@ -235,7 +249,7 @@ function OrderTimeline({ status, fulfillment }: { status: OrderStatus; fulfillme
             </span>
             <span className={`mt-2 px-0.5 text-[10px] leading-tight sm:text-[11px] ${isCurrent ? "font-extrabold" : "font-bold"}`}
               style={{ color: done || isCurrent ? c.solid : "var(--dim)" }}>
-              {STATUS_SHORT[s]}
+              {statusShort(s, fulfillment)}
             </span>
           </li>
         );
@@ -517,6 +531,10 @@ type SavedOrder = {
   totalCents: number;
   fulfillment: "entrega" | "retirada";
   lines: { itemId: number; name: string; qty: number; unitPriceCents: number }[];
+  /** Forma de pagamento e endereço usados — "Repetir pedido" lembra os dois. */
+  paymentMethod?: PaymentMethod;
+  address?: SavedAddress | null;
+  hasUnpriced?: boolean;
 };
 type CustomerAccount = {
   name: string;
@@ -525,6 +543,10 @@ type CustomerAccount = {
   addresses: SavedAddress[];
   orders: SavedOrder[];
   loggedIn: boolean;
+  /** Como entrou nesta demonstração: Google (1 toque) ou formulário manual. */
+  provider?: "google" | "manual";
+  lastPaymentMethod?: PaymentMethod;
+  defaultAddressId?: string;
 };
 const ACCOUNT_KEY = "meu-deli-conta-cliente";
 function loadAccount(): CustomerAccount | null {
@@ -532,7 +554,8 @@ function loadAccount(): CustomerAccount | null {
     const raw = window.localStorage.getItem(ACCOUNT_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as CustomerAccount;
-    if (!parsed || typeof parsed.email !== "string" || !parsed.email) return null;
+    if (!parsed || typeof parsed.email !== "string") return null;
+    if (!parsed.email && !parsed.name && parsed.provider !== "google") return null;
     return {
       name: parsed.name ?? "",
       email: parsed.email,
@@ -540,6 +563,9 @@ function loadAccount(): CustomerAccount | null {
       addresses: Array.isArray(parsed.addresses) ? parsed.addresses : [],
       orders: Array.isArray(parsed.orders) ? parsed.orders : [],
       loggedIn: parsed.loggedIn === true,
+      provider: parsed.provider === "google" ? "google" : "manual",
+      lastPaymentMethod: parsed.lastPaymentMethod,
+      defaultAddressId: parsed.defaultAddressId,
     };
   } catch {
     return null;
@@ -552,6 +578,99 @@ function persistAccount(account: CustomerAccount | null) {
   } catch { /* sem persistência neste aparelho */ }
 }
 const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+
+/* Pedidos feitos como visitante ficam guardados neste aparelho com o
+   telefone usado. Ao criar/entrar na conta com o mesmo telefone, eles são
+   vinculados ao histórico — o cliente não perde o que já pediu. */
+const GUEST_ORDERS_KEY = "meu-deli-pedidos-visitante";
+type GuestOrder = SavedOrder & { phone: string };
+function loadGuestOrders(): GuestOrder[] {
+  try {
+    const raw = window.localStorage.getItem(GUEST_ORDERS_KEY);
+    const parsed = raw ? (JSON.parse(raw) as GuestOrder[]) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch { return []; }
+}
+function persistGuestOrders(orders: GuestOrder[]) {
+  try { window.localStorage.setItem(GUEST_ORDERS_KEY, JSON.stringify(orders.slice(0, 30))); }
+  catch { /* sem persistência neste aparelho */ }
+}
+const phoneDigits = (raw: string) => raw.replace(/\D/g, "").replace(/^55(?=\d{10,11}$)/, "");
+/** Junta ao histórico os pedidos de visitante feitos com o mesmo telefone. */
+function linkGuestOrders(account: CustomerAccount): CustomerAccount {
+  const digits = phoneDigits(account.phone);
+  if (digits.length < 10) return account;
+  const mine = loadGuestOrders().filter((o) => phoneDigits(o.phone) === digits);
+  if (mine.length === 0) return account;
+  const known = new Set(account.orders.map((o) => o.orderId));
+  const merged = [...mine.filter((o) => !known.has(o.orderId)), ...account.orders]
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .slice(0, 30);
+  const last = merged[0];
+  return {
+    ...account,
+    orders: merged,
+    lastPaymentMethod: account.lastPaymentMethod ?? last?.paymentMethod,
+  };
+}
+
+/* Autopreenchimento de rua/bairro pelo CEP (ViaCEP). Se a consulta falhar
+   (offline, CEP inexistente), nada quebra: a pessoa preenche na mão.
+   Só sobrescreve campo vazio ou que o próprio autopreenchimento escreveu —
+   nunca apaga o que a pessoa digitou. */
+function useCepAutofill(
+  cep: string,
+  street: string,
+  neighborhood: string,
+  apply: (street: string, neighborhood: string) => void,
+) {
+  const [status, setStatus] = useState<"" | "buscando" | "ok" | "falhou">("");
+  const autoRef = useRef({ street: "", neighborhood: "" });
+  const applyRef = useRef(apply);
+  applyRef.current = apply;
+  const currentRef = useRef({ street, neighborhood });
+  currentRef.current = { street, neighborhood };
+  useEffect(() => {
+    const digits = cepDigits(cep);
+    if (digits.length !== 8) { setStatus(""); return; }
+    const ctrl = new AbortController();
+    const timer = window.setTimeout(() => {
+      setStatus("buscando");
+      fetch(`https://viacep.com.br/ws/${digits}/json/`, { signal: ctrl.signal })
+        .then((r) => (r.ok ? r.json() : Promise.reject(new Error("cep"))))
+        .then((data: { logradouro?: string; bairro?: string; erro?: boolean }) => {
+          if (data.erro || (!data.logradouro && !data.bairro)) { setStatus("falhou"); return; }
+          const cur = currentRef.current;
+          const nextStreet = data.logradouro
+            && (!cur.street.trim() || cur.street === autoRef.current.street)
+            ? data.logradouro : cur.street;
+          const nextNeighborhood = data.bairro
+            && (!cur.neighborhood.trim() || cur.neighborhood === autoRef.current.neighborhood)
+            ? data.bairro : cur.neighborhood;
+          autoRef.current = { street: nextStreet, neighborhood: nextNeighborhood };
+          applyRef.current(nextStreet, nextNeighborhood);
+          setStatus("ok");
+        })
+        .catch(() => { if (!ctrl.signal.aborted) setStatus("falhou"); });
+    }, 450);
+    return () => { window.clearTimeout(timer); ctrl.abort(); };
+  }, [cep]);
+  return status;
+}
+
+/** Aviso forte de total parcial (item com preço a confirmar somando R$ 0). */
+function PartialTotalWarning({ compact = false }: { compact?: boolean }) {
+  return (
+    <p role="alert" className={`flex items-start gap-2.5 rounded-2xl bg-[#fef3c7] font-semibold leading-relaxed text-[#92400e] ${compact ? "p-3 text-[13px]" : "p-4 text-sm"}`}>
+      <FlatIcon name="ticket" className="mt-0.5 h-5 w-5 shrink-0" />
+      <span>
+        <strong>Total parcial — a loja confirma o valor final.</strong>{" "}
+        Há item com preço a confirmar neste pedido e ele ainda não está somado.
+        Nada é cobrado sem a loja fechar o valor com você antes do preparo.
+      </span>
+    </p>
+  );
+}
 
 /** "G" colorido do Google, desenhado em SVG (sem imagem externa). */
 function GoogleIcon({ className = "h-5 w-5" }: { className?: string }) {
@@ -702,22 +821,24 @@ const orderTotalsText = (o: OrderLike) =>
     o.fulfillment === "entrega"
       ? `Taxa de entrega: ${o.deliveryFeeCents > 0 ? brl(o.deliveryFeeCents) : "grátis"}${o.deliveryDistanceKm != null ? ` (distância estimada de ${kmText(o.deliveryDistanceKm)} pelo CEP)` : ""}`
       : "Retirada na loja: sem taxa",
-    `*Total${o.hasUnpriced ? " parcial" : ""}: ${brl(o.totalCents)}*`,
-    o.hasUnpriced ? "_(itens com preço a confirmar têm o valor fechado pela loja antes do preparo)_" : "",
+    `*Total${o.hasUnpriced ? " parcial — a loja confirma o valor final" : ""}: ${brl(o.totalCents)}*`,
+    o.hasUnpriced ? "_Itens com preço a confirmar ainda não estão somados: a loja confirma o valor final antes do preparo._" : "",
   ].filter(Boolean).join("\n");
 
 const customerStatusText = (o: OrderLike) => {
   switch (o.status) {
-    case "em_preparo": return "Em preparação — sua pizza já está sendo feita. 🍕";
+    case "em_preparo": return "Em preparação — sua pizza já está sendo feita.";
     case "pronto": return o.fulfillment === "entrega"
-      ? "Finalizado — sua pizza saiu do forno e já vai para a entrega. 🍕"
-      : "Finalizado — pronto para retirada na loja. 🍕";
-    case "saiu_entrega": return "Saiu para entrega — já está a caminho do seu endereço. 🛵";
-    case "concluido": return "Entregue. Bom apetite! 😋";
+      ? "Pronto para entrega — sua pizza saiu do forno e já vai sair."
+      : "Pronto para retirada — pode vir buscar na loja.";
+    case "saiu_entrega": return "Saiu para entrega — já está a caminho do seu endereço.";
+    case "concluido": return o.fulfillment === "retirada"
+      ? "Retirado. Bom apetite!"
+      : "Entregue. Bom apetite!";
     case "cancelado": return "Cancelado pela loja. Qualquer dúvida, fale com a gente por aqui.";
     default: return o.fulfillment === "entrega"
-      ? "Recebido — seu pedido já entrou na fila da cozinha. Avisamos por aqui quando sair para entrega."
-      : "Recebido — seu pedido já entrou na fila da cozinha. Avisamos por aqui quando estiver pronto para retirada.";
+      ? "Aceito — seu pedido já entrou na fila da cozinha. Avisamos por aqui quando sair para entrega."
+      : "Aceito — seu pedido já entrou na fila da cozinha. Avisamos por aqui quando estiver pronto para retirada.";
   }
 };
 
@@ -725,9 +846,9 @@ const customerStatusText = (o: OrderLike) => {
 function customerWhatsAppMessage(o: OrderLike, settings: Settings) {
   const firstName = o.customerName.trim().split(/\s+/)[0] ?? o.customerName;
   return [
-    "🍕 *Pedido realizado com sucesso!*",
+    "*Pedido realizado com sucesso!*",
     "",
-    `Olá, ${firstName}! Seu pedido *nº ${o.id}* na *${settings.name}* foi recebido. ✅`,
+    `Olá, ${firstName}! Seu pedido *nº ${o.id}* na *${settings.name}* foi aceito.`,
     "",
     "*Seu pedido:*",
     orderItemsText(o),
@@ -973,6 +1094,19 @@ export function App() {
   const [account, setAccount] = useState<CustomerAccount | null>(() => loadAccount());
   const [loginOpen, setLoginOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  /* Preferências vindas de "Repetir pedido": pagamento, entrega/retirada e
+     endereço do pedido repetido já entram no checkout. */
+  const [repeatPrefs, setRepeatPrefs] = useState<{
+    paymentMethod?: PaymentMethod;
+    fulfillment?: "entrega" | "retirada";
+    address?: SavedAddress | null;
+  } | null>(null);
+  const itemsRef = useRef<HTMLDivElement>(null);
+  const scrollToItems = () => {
+    window.setTimeout(() => {
+      itemsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 60);
+  };
   const saveAccount = (next: CustomerAccount | null) => {
     setAccount(next);
     persistAccount(next);
@@ -980,6 +1114,11 @@ export function App() {
   const loggedAccount = account && account.loggedIn ? account : null;
   /** Repetir pedido da conta: recoloca os itens disponíveis no carrinho. */
   const repeatOrder = (saved: SavedOrder): string => {
+    setRepeatPrefs({
+      paymentMethod: saved.paymentMethod,
+      fulfillment: saved.fulfillment,
+      address: saved.address ?? null,
+    });
     const missing: string[] = [];
     setCart((c) => {
       const next = { ...c };
@@ -1055,7 +1194,12 @@ export function App() {
                 <span aria-hidden className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[var(--dim)]">
                   <FlatIcon name="search" className="h-5 w-5" />
                 </span>
-                <input aria-label="Buscar sabor" value={search} onChange={(e) => setSearch(e.target.value)}
+                <input aria-label="Buscar sabor" value={search}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    if (v && !search) scrollToItems();
+                    setSearch(v);
+                  }}
                   placeholder="Buscar no cardápio…"
                   style={{ paddingLeft: "3rem" }}
                   className="w-full rounded-full border border-[var(--border)] bg-[var(--surface)] py-2.5 pl-12 pr-11 text-base text-[var(--text)] outline-none placeholder:text-[#8a838d] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/25" />
@@ -1068,7 +1212,8 @@ export function App() {
               </div>
               <div className="mt-2.5 flex flex-wrap gap-1.5" role="group" aria-label="Categorias">
                 {categories.map((c) => (
-                  <button key={c} type="button" aria-pressed={category === c} onClick={() => setCategory(c)}
+                  <button key={c} type="button" aria-pressed={category === c}
+                    onClick={() => { setCategory(c); scrollToItems(); }}
                     className={`shrink-0 rounded-full px-3 py-1.5 text-[13px] font-bold ${category === c ? "bg-[var(--accent)] text-white" : "border border-[var(--border)] bg-[var(--surface)] text-[var(--dim)]"}`}>
                     {c}
                   </button>
@@ -1077,6 +1222,7 @@ export function App() {
             </section>
             <InfoStrip settings={settings} />
 
+            <div ref={itemsRef} className="scroll-mt-36">
             {grouped.length === 0 && (
               <div className="py-14 text-center">
                 <svg viewBox="0 0 120 120" className="mx-auto h-28 w-28" role="img" aria-label="Ilustração de uma pizza com lupa">
@@ -1096,7 +1242,7 @@ export function App() {
                 </p>
                 <div className="mt-4 flex flex-wrap justify-center gap-2">
                   {["Calabresa", "Marguerita", "Portuguesa", "Brigadeiro"].map((s) => (
-                    <button key={s} type="button" onClick={() => { setSearch(s); setCategory("Todas"); }}
+                    <button key={s} type="button" onClick={() => { setSearch(s); setCategory("Todas"); scrollToItems(); }}
                       className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-sm font-bold text-[var(--accent)]">
                       {s}
                     </button>
@@ -1137,6 +1283,7 @@ export function App() {
               </section>
             ))}
 
+            </div>
             <Reveal className="mt-12">
               <section aria-label="Sobre a casa" className="rounded-3xl bg-[var(--accent-soft)] p-6 sm:p-8">
                 <DeliLogo variant="accent" className="h-16" />
@@ -1191,31 +1338,47 @@ export function App() {
             </footer>
           </main>
 
-          {cartCount > 0 && !cartOpen && (
+          {cartCount > 0 && !cartOpen && (() => {
+            const hasUnpriced = cartEntries.some((e) => priceOf(e.item) === 0);
+            const freeAbove = settings.freeDeliveryAboveCents;
+            const missing = freeAbove > 0 ? freeAbove - cartTotal : 0;
+            return (
             <div className="fixed inset-x-0 bottom-0 z-40 px-4 pb-safe">
               <button type="button" onClick={() => setCartOpen(true)}
-                className="mx-auto mb-3 flex w-full max-w-xl items-center justify-between rounded-2xl bg-[var(--accent)] px-6 py-4 font-extrabold text-[var(--on-accent)]">
-                <span className="inline-flex items-center gap-2.5">
-                  <FlatIcon name="bag" className="h-5 w-5" />
-                  Ver pedido · {cartCount} {cartCount === 1 ? "item" : "itens"}
+                aria-label={`Ver pedido, ${cartCount} ${cartCount === 1 ? "item" : "itens"}, ${hasUnpriced ? "total parcial" : "total"} ${brl(cartTotal)}`}
+                className="mx-auto mb-3 flex w-full max-w-xl items-center gap-3 rounded-2xl bg-[var(--accent)] px-5 py-3.5 text-left font-extrabold text-[var(--on-accent)]">
+                <FlatIcon name="bag" className="h-6 w-6 shrink-0" />
+                <span className="min-w-0 flex-1">
+                  <span className="block whitespace-nowrap text-[15px] leading-tight">
+                    Ver pedido · {cartCount} {cartCount === 1 ? "item" : "itens"}
+                  </span>
+                  <span className="block text-[12.5px] font-bold leading-tight text-white/85">
+                    {hasUnpriced
+                      ? "Total parcial — loja confirma o valor"
+                      : freeAbove > 0 && missing > 0
+                        ? `Faltam ${brl(missing)} p/ frete grátis`
+                        : freeAbove > 0
+                          ? "Frete grátis na entrega"
+                          : "Taxa calculada pelo CEP"}
+                  </span>
                 </span>
-                <span className="inline-flex items-center gap-2">
-                  {cartTotal > 0 ? brl(cartTotal) : "Preço a confirmar"}
-                  {cartTotal > 0 && cartEntries.some((e) => priceOf(e.item) === 0) && (
-                    <span className="text-[13px] font-bold text-white/85">+ itens a confirmar</span>
-                  )}
-                  <FlatIcon name="arrowRight" className="h-5 w-5" />
+                <span className="shrink-0 whitespace-nowrap text-base leading-tight">
+                  {cartTotal > 0 ? brl(cartTotal) : "A confirmar"}
+                  {hasUnpriced && cartTotal > 0 && <span className="block text-right text-[11px] font-bold text-white/85">parcial</span>}
                 </span>
+                <FlatIcon name="arrowRight" className="h-5 w-5 shrink-0" />
               </button>
             </div>
-          )}
+            );
+          })()}
           {cartOpen && (
             <CheckoutSheet settings={settings} entries={cartEntries} subtotal={cartTotal}
               account={loggedAccount} onSaveAccount={saveAccount}
+              repeatPrefs={repeatPrefs}
               onRequestLogin={() => setLoginOpen(true)}
-              onQty={setQty} onClose={() => setCartOpen(false)}
+              onQty={setQty} onClose={() => { setCartOpen(false); setRepeatPrefs(null); }}
               onPlaced={() => setCart({})}
-              onOpenKitchen={() => { setCartOpen(false); enter("cozinha"); }} />
+              onOpenKitchen={() => { setCartOpen(false); openAccess("cozinha"); }} />
           )}
           {loginOpen && (
             <CustomerLoginModal settings={settings} existing={account}
@@ -1371,10 +1534,10 @@ function ItemCard({ item, qty, onQty }: { item: Item; qty: number; onQty: (q: nu
         )}
         <h3 className="font-[family-name:var(--font-display)] text-[17px] font-extrabold leading-snug">{name}</h3>
         <p className="mt-1 line-clamp-3 flex-1 text-sm leading-relaxed text-[var(--dim)]">{displayDescription(item.description)}</p>
-        <div className="mt-2.5 flex items-end justify-between gap-3">
+        <div className="mt-2.5 flex flex-wrap items-end justify-between gap-x-3 gap-y-2">
           {unpriced ? (
             <p>
-              <span className="inline-block rounded-full bg-[#fef3c7] px-2.5 py-1 text-[13px] font-extrabold text-[#92400e]">
+              <span className="inline-block whitespace-nowrap rounded-full bg-[#fef3c7] px-2.5 py-1 text-[13px] font-extrabold text-[#92400e]">
                 Preço a confirmar
               </span>
               <span className="mt-1 block text-xs font-semibold leading-snug text-[var(--dim)]">
@@ -1409,12 +1572,17 @@ function ItemCard({ item, qty, onQty }: { item: Item; qty: number; onQty: (q: nu
   );
 }
 
-function CheckoutSheet({ settings, entries, subtotal, account, onSaveAccount, onRequestLogin, onQty, onClose, onPlaced, onOpenKitchen }: {
+function CheckoutSheet({ settings, entries, subtotal, account, onSaveAccount, repeatPrefs, onRequestLogin, onQty, onClose, onPlaced, onOpenKitchen }: {
   settings: Settings;
   entries: { item: Item; qty: number }[];
   subtotal: number;
   account: CustomerAccount | null;
   onSaveAccount: (account: CustomerAccount) => void;
+  repeatPrefs: {
+    paymentMethod?: PaymentMethod;
+    fulfillment?: "entrega" | "retirada";
+    address?: SavedAddress | null;
+  } | null;
   onRequestLogin: () => void;
   onQty: (id: number, q: number) => void;
   onClose: () => void;
@@ -1422,10 +1590,13 @@ function CheckoutSheet({ settings, entries, subtotal, account, onSaveAccount, on
   onOpenKitchen: () => void;
 }) {
   const queryClient = useQueryClient();
-  const firstAddress = account?.addresses[0];
+  /* Endereço padrão da conta (ou o do pedido repetido) já entra preenchido. */
+  const firstAddress = repeatPrefs?.address
+    ?? account?.addresses.find((a) => a.id === account.defaultAddressId)
+    ?? account?.addresses[0];
   const [name, setName] = useState(account?.name ?? "");
   const [phone, setPhone] = useState(account?.phone ?? "");
-  const [fulfillment, setFulfillment] = useState<"entrega" | "retirada">("entrega");
+  const [fulfillment, setFulfillment] = useState<"entrega" | "retirada">(repeatPrefs?.fulfillment ?? "entrega");
   const [cep, setCep] = useState(firstAddress?.cep ?? "");
   const [street, setStreet] = useState(firstAddress?.street ?? "");
   const [number, setNumber] = useState(firstAddress?.number ?? "");
@@ -1454,23 +1625,38 @@ function CheckoutSheet({ settings, entries, subtotal, account, onSaveAccount, on
     if (a && !cep && !street) applyAddress(a);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [account]);
-  const [payment, setPayment] = useState<PaymentMethod>(settings.hasPix ? "pix" : "dinheiro");
+  const [payment, setPayment] = useState<PaymentMethod>(() => {
+    const remembered = repeatPrefs?.paymentMethod ?? account?.lastPaymentMethod;
+    if (remembered && (remembered !== "pix" || settings.hasPix)) return remembered;
+    return settings.hasPix ? "pix" : "dinheiro";
+  });
   const [changeFor, setChangeFor] = useState("");
   const [obs, setObs] = useState("");
   const [error, setError] = useState("");
+  /* Corrigir qualquer campo limpa o erro na hora — nada de mensagem velha. */
+  const clearError = () => setError((e) => (e ? "" : e));
+  const cepStatus = useCepAutofill(cep, street, neighborhood, (st, nb) => {
+    setStreet(st);
+    setNeighborhood(nb);
+  });
   const [placed, setPlaced] = useState<PlacedOrder | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
-  // A confirmação sempre abre no topo: check, número do pedido e prazo primeiro.
+  // A folha sempre abre no topo (itens e aviso primeiro) e a confirmação
+  // também: check, número do pedido e prazo primeiro.
   useEffect(() => {
-    if (placed) scrollRef.current?.scrollTo({ top: 0 });
+    scrollRef.current?.scrollTo({ top: 0 });
   }, [placed]);
   const storeStatus = openStatus(settings.hours);
 
   const hasUnpriced = entries.some((e) => priceOf(e.item) === 0);
   const quote = quoteDelivery(settings, cep, subtotal);
-  const deliveryFee = fulfillment === "entrega" ? quote.feeCents : 0;
-  const total = subtotal + deliveryFee;
   const outOfArea = fulfillment === "entrega" && quote.kind === "out_of_area";
+  const cepIncomplete = fulfillment === "entrega" && quote.kind === "incomplete";
+  /* Antes do CEP (ou fora da área) NÃO existe taxa/total definitivo para
+     mostrar: a interface exibe "a calcular" em vez de um valor inventado. */
+  const deliveryFee = fulfillment === "entrega" && !cepIncomplete && !outOfArea ? quote.feeCents : 0;
+  const total = subtotal + deliveryFee;
+  const totalKnown = !cepIncomplete && !outOfArea;
   const missingForFree = settings.freeDeliveryAboveCents > 0 && quote.kind === "ok"
     ? settings.freeDeliveryAboveCents - subtotal
     : 0;
@@ -1495,39 +1681,54 @@ function CheckoutSheet({ settings, entries, subtotal, account, onSaveAccount, on
       setPlaced(result);
       onPlaced();
       queryClient.invalidateQueries({ queryKey: ["orders"] });
-      /* Logado: o pedido entra no histórico da conta e o endereço usado fica
-         salvo para a próxima compra (sem duplicar). */
+      const savedOrder: SavedOrder = {
+        orderId: result.orderId,
+        trackingToken: result.trackingToken,
+        createdAt: result.createdAt,
+        totalCents: result.totalCents,
+        fulfillment: result.fulfillment,
+        lines: result.lines,
+        paymentMethod: result.paymentMethod,
+        hasUnpriced: result.hasUnpriced,
+        address: fulfillment === "entrega"
+          ? {
+              id: newId(), label: "Endereço do pedido", cep: formatCep(cep),
+              street: street.trim(), number: number.trim(),
+              complement: complement.trim(), neighborhood: neighborhood.trim(),
+              reference: reference.trim(),
+            }
+          : null,
+      };
+      if (!account) {
+        /* Visitante: guarda neste aparelho com o telefone, para vincular ao
+           histórico se a conta for criada depois com o mesmo número. */
+        persistGuestOrders([{ ...savedOrder, phone: phone.trim() }, ...loadGuestOrders()]);
+      }
+      /* Logado: o pedido entra no histórico da conta, o endereço usado fica
+         salvo (e vira o padrão), a forma de pagamento é lembrada e pedidos
+         anteriores de visitante com o mesmo telefone são vinculados. */
       if (account) {
-        const usedAddress: SavedAddress = {
-          id: newId(),
-          label: "Endereço do pedido",
-          cep: formatCep(cep),
-          street: street.trim(),
-          number: number.trim(),
-          complement: complement.trim(),
-          neighborhood: neighborhood.trim(),
-          reference: reference.trim(),
-        };
-        const alreadySaved = account.addresses.some((a) =>
-          cepDigits(a.cep) === cepDigits(usedAddress.cep)
-          && norm(a.street) === norm(usedAddress.street)
-          && a.number.trim() === usedAddress.number);
-        onSaveAccount({
+        const usedAddress = savedOrder.address;
+        const existingAddress = usedAddress
+          ? account.addresses.find((a) =>
+              cepDigits(a.cep) === cepDigits(usedAddress.cep)
+              && norm(a.street) === norm(usedAddress.street)
+              && a.number.trim() === usedAddress.number)
+          : undefined;
+        const addresses = usedAddress && !existingAddress
+          ? [...account.addresses, usedAddress]
+          : account.addresses;
+        onSaveAccount(linkGuestOrders({
           ...account,
           name: name.trim() || account.name,
           phone: phone.trim() || account.phone,
-          addresses: fulfillment === "entrega" && !alreadySaved
-            ? [...account.addresses, usedAddress]
-            : account.addresses,
-          orders: [{
-            orderId: result.orderId,
-            trackingToken: result.trackingToken,
-            createdAt: result.createdAt,
-            totalCents: result.totalCents,
-            fulfillment: result.fulfillment,
-            lines: result.lines,
-          }, ...account.orders].slice(0, 30),
-        });
+          addresses,
+          defaultAddressId: usedAddress
+            ? (existingAddress?.id ?? usedAddress.id)
+            : account.defaultAddressId,
+          lastPaymentMethod: result.paymentMethod,
+          orders: [savedOrder, ...account.orders].slice(0, 30),
+        }));
       }
     },
     onError: (e) => setError(e.message),
@@ -1547,7 +1748,7 @@ function CheckoutSheet({ settings, entries, subtotal, account, onSaveAccount, on
     if (outOfArea) {
       setError("Seu CEP está fora da área de entrega da loja. Escolha retirar na loja para concluir."); return;
     }
-    if (payment === "dinheiro" && changeFor.trim() && toCents(changeFor) < total) {
+    if (payment === "dinheiro" && changeFor.trim() && !hasUnpriced && toCents(changeFor) < total) {
       setError("O valor para troco é menor que o total do pedido."); return;
     }
     place.mutate();
@@ -1560,7 +1761,9 @@ function CheckoutSheet({ settings, entries, subtotal, account, onSaveAccount, on
       icon: "pix",
       title: settings.hasPix ? "Pix" : "Pix — indisponível no momento",
       detail: settings.hasPix
-        ? "Ao finalizar, geramos o código Pix copia e cola com o valor exato do pedido."
+        ? hasUnpriced
+          ? "Como há item com preço a confirmar, a loja fecha o valor final e envia o código Pix com o total certo — nada de pagar valor parcial."
+          : "Ao finalizar, geramos o código Pix copia e cola com o valor exato do pedido."
         : "A loja ainda não cadastrou a chave Pix, por isso esta opção está desligada. Pague na maquininha ou em dinheiro.",
       disabled: !settings.hasPix,
     },
@@ -1571,8 +1774,8 @@ function CheckoutSheet({ settings, entries, subtotal, account, onSaveAccount, on
 
   return (
     <div className="fixed inset-0 z-50 flex items-end bg-black/45 sm:items-center sm:justify-center" role="dialog" aria-modal="true" aria-label="Finalizar pedido">
-      <div className="flex max-h-[94dvh] w-full flex-col overflow-hidden rounded-t-[28px] bg-white sm:max-w-xl sm:rounded-[28px]">
-      <div ref={scrollRef} className="overflow-y-auto p-5 sm:p-6">
+      <div className="flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-[28px] bg-white sm:max-w-xl sm:rounded-[28px]">
+      <div ref={scrollRef} className="overflow-y-auto p-5 pb-8 pt-6 sm:p-6 sm:pb-8">
         {placed ? (
           <OrderConfirmation settings={settings} placed={placed} fulfillment={fulfillment}
             changeForCents={payment === "dinheiro" && changeFor.trim() ? toCents(changeFor) : null}
@@ -1615,6 +1818,7 @@ function CheckoutSheet({ settings, entries, subtotal, account, onSaveAccount, on
                     </li>
                   ))}
                 </ul>
+                {hasUnpriced && <div className="mt-4"><PartialTotalWarning /></div>}
 
                 <h3 className="mt-7 font-[family-name:var(--font-display)] text-xl font-extrabold">1 · Seus dados</h3>
                 {account ? (
@@ -1640,17 +1844,17 @@ function CheckoutSheet({ settings, entries, subtotal, account, onSaveAccount, on
                 )}
                 <div className="mt-3 grid gap-3 sm:grid-cols-2">
                   <label className="text-sm font-semibold">Nome
-                    <input aria-label="Seu nome" {...FIELDS.placeOrder.customerName} value={name} onChange={(e) => setName(e.target.value)} placeholder="Como te chamamos?" className={field} />
+                    <input aria-label="Seu nome" {...FIELDS.placeOrder.customerName} value={name} onChange={(e) => { setName(e.target.value); clearError(); }} placeholder="Como te chamamos?" className={field} />
                   </label>
                   <label className="text-sm font-semibold">Telefone (com DDD)
-                    <input aria-label="Seu telefone" {...FIELDS.placeOrder.customerPhone} value={phone} onChange={(e) => setPhone(formatPhone(e.target.value))} inputMode="tel" autoComplete="tel" placeholder="(11) 99999-9999" className={field} />
+                    <input aria-label="Seu telefone" {...FIELDS.placeOrder.customerPhone} value={phone} onChange={(e) => { setPhone(formatPhone(e.target.value)); clearError(); }} inputMode="tel" autoComplete="tel" placeholder="(11) 99999-9999" className={field} />
                   </label>
                 </div>
 
                 <h3 className="mt-7 font-[family-name:var(--font-display)] text-xl font-extrabold">2 · Entrega ou retirada?</h3>
                 <div className="mt-3 flex gap-1.5" role="group" aria-label="Entrega ou retirada">
                   {([["entrega", "bike", "Entrega no endereço"], ["retirada", "store", "Retirar na loja"]] as const).map(([v, icon, label]) => (
-                    <button key={v} type="button" aria-pressed={fulfillment === v} onClick={() => setFulfillment(v)}
+                    <button key={v} type="button" aria-pressed={fulfillment === v} onClick={() => { setFulfillment(v); clearError(); }}
                       className={`inline-flex flex-1 items-center justify-center gap-2 rounded-full px-4 py-2.5 text-sm font-bold ${fulfillment === v ? "bg-[var(--accent)] text-white" : "border border-[var(--border)]"}`}>
                       <FlatIcon name={icon} className="h-[18px] w-[18px]" /> {label}
                     </button>
@@ -1676,7 +1880,7 @@ function CheckoutSheet({ settings, entries, subtotal, account, onSaveAccount, on
                   <div className="mt-3 grid gap-3 sm:grid-cols-3">
                     <label className="text-sm font-semibold">CEP de entrega
                       <input aria-label="CEP de entrega" {...FIELDS.placeOrder.addressCep} value={cep}
-                        onChange={(e) => { setCep(formatCep(e.target.value)); setSelectedAddressId(""); }}
+                        onChange={(e) => { setCep(formatCep(e.target.value)); setSelectedAddressId(""); clearError(); }}
                         inputMode="numeric" autoComplete="postal-code" placeholder="00000-000" className={field} /></label>
                     <div className={`rounded-2xl p-3.5 text-sm leading-relaxed sm:col-span-2 ${
                       quote.kind === "out_of_area"
@@ -1705,14 +1909,21 @@ function CheckoutSheet({ settings, entries, subtotal, account, onSaveAccount, on
                         </button>
                       )}
                     </div>
+                    {cepStatus !== "" && (
+                      <p role="status" className="text-xs font-semibold text-[var(--dim)] sm:col-span-3">
+                        {cepStatus === "buscando" && "Buscando rua e bairro pelo CEP…"}
+                        {cepStatus === "ok" && "Rua e bairro preenchidos pelo CEP — confira e informe o número."}
+                        {cepStatus === "falhou" && "Não foi possível buscar esse CEP agora — preencha rua e bairro manualmente."}
+                      </p>
+                    )}
                     <label className="text-sm font-semibold sm:col-span-2">Rua / Avenida
-                      <input aria-label="Rua da entrega" {...FIELDS.placeOrder.addressStreet} value={street} onChange={(e) => setStreet(e.target.value)} placeholder="Ex.: Av. Francisco Monteiro" className={field} />
+                      <input aria-label="Rua da entrega" {...FIELDS.placeOrder.addressStreet} value={street} onChange={(e) => { setStreet(e.target.value); clearError(); }} placeholder="Ex.: Av. Francisco Monteiro" className={field} />
                     </label>
                     <label className="text-sm font-semibold">Número
-                      <input aria-label="Número da entrega" {...FIELDS.placeOrder.addressNumber} value={number} onChange={(e) => setNumber(e.target.value)} placeholder="924" className={field} />
+                      <input aria-label="Número da entrega" {...FIELDS.placeOrder.addressNumber} value={number} onChange={(e) => { setNumber(e.target.value); clearError(); }} placeholder="924" className={field} />
                     </label>
                     <label className="text-sm font-semibold">Bairro
-                      <input aria-label="Bairro da entrega" {...FIELDS.placeOrder.addressNeighborhood} value={neighborhood} onChange={(e) => setNeighborhood(e.target.value)} placeholder="Centro" className={field} />
+                      <input aria-label="Bairro da entrega" {...FIELDS.placeOrder.addressNeighborhood} value={neighborhood} onChange={(e) => { setNeighborhood(e.target.value); clearError(); }} placeholder="Centro" className={field} />
                     </label>
                     <label className="text-sm font-semibold">Complemento
                       <input aria-label="Complemento do endereço" {...FIELDS.placeOrder.addressComplement} value={complement} onChange={(e) => setComplement(e.target.value)} placeholder="Apto, bloco…" className={field} />
@@ -1732,7 +1943,7 @@ function CheckoutSheet({ settings, entries, subtotal, account, onSaveAccount, on
                 <div className="mt-3 grid gap-2" role="radiogroup" aria-label="Forma de pagamento">
                   {paymentOptions.map((opt) => (
                     <button key={opt.value} type="button" role="radio" aria-checked={payment === opt.value}
-                      disabled={opt.disabled} onClick={() => setPayment(opt.value)}
+                      disabled={opt.disabled} onClick={() => { setPayment(opt.value); clearError(); }}
                       className={`rounded-2xl border-2 p-4 text-left ${payment === opt.value ? "border-[var(--accent)] bg-[var(--accent)]/5" : "border-[var(--border)]"} ${opt.disabled ? "opacity-50" : ""}`}>
                       <span className="flex items-center gap-3">
                         <span aria-hidden className={`grid h-10 w-10 shrink-0 place-items-center rounded-full ${payment === opt.value ? "bg-[var(--accent)] text-white" : "bg-[var(--accent-soft)] text-[var(--accent)]"}`}>
@@ -1751,7 +1962,7 @@ function CheckoutSheet({ settings, entries, subtotal, account, onSaveAccount, on
                 </div>
                 {payment === "dinheiro" && (
                   <label className="mt-3 block text-sm font-semibold">Troco para quanto? (deixe vazio se não precisar)
-                    <input aria-label="Troco para quanto" value={changeFor} onChange={(e) => setChangeFor(e.target.value)} inputMode="decimal" placeholder="Ex.: 100,00" className={field} />
+                    <input aria-label="Troco para quanto" value={changeFor} onChange={(e) => { setChangeFor(e.target.value); clearError(); }} inputMode="decimal" placeholder="Ex.: 100,00" className={field} />
                   </label>
                 )}
 
@@ -1761,16 +1972,35 @@ function CheckoutSheet({ settings, entries, subtotal, account, onSaveAccount, on
                 </label>
 
                 <dl className="mt-5 space-y-1.5 border-t border-[var(--border)] pt-4 text-sm">
-                  <div className="flex justify-between"><dt>Subtotal</dt><dd className="font-semibold">{brl(subtotal)}</dd></div>
-                  <div className="flex justify-between">
+                  <div className="flex justify-between"><dt>Subtotal{hasUnpriced ? " parcial" : ""}</dt><dd className="font-semibold whitespace-nowrap">{brl(subtotal)}</dd></div>
+                  <div className="flex justify-between gap-3">
                     <dt>{fulfillment === "entrega" ? "Taxa de entrega" : "Retirada na loja"}</dt>
-                    <dd className="font-semibold">{deliveryFee > 0 ? brl(deliveryFee) : "Grátis"}</dd>
+                    <dd className="font-semibold whitespace-nowrap">
+                      {fulfillment === "retirada"
+                        ? "Sem taxa — retirada"
+                        : outOfArea
+                          ? "Fora da área"
+                          : cepIncomplete
+                            ? "A calcular pelo CEP"
+                            : deliveryFee > 0 ? brl(deliveryFee) : "Grátis"}
+                    </dd>
                   </div>
-                  {fulfillment === "entrega" && (
+                  {fulfillment === "entrega" && totalKnown && (
                     <p className="text-xs leading-relaxed text-[var(--dim)]">{quote.note}</p>
                   )}
-                  <div className="flex justify-between text-lg font-extrabold"><dt>Total{hasUnpriced ? " parcial" : ""}</dt><dd className="text-[var(--accent)]">{brl(total)}</dd></div>
-                  {hasUnpriced && <p className="text-xs text-[var(--dim)]">Itens com preço a confirmar têm o valor fechado pela loja antes do preparo — nada é cobrado sem você saber.</p>}
+                  {outOfArea && (
+                    <p className="text-xs font-semibold leading-relaxed text-[#7f1d1d]">
+                      Sem taxa e sem total para esse CEP: a loja não entrega aí.
+                      Escolha retirar na loja para concluir o pedido.
+                    </p>
+                  )}
+                  <div className="flex justify-between gap-3 text-lg font-extrabold">
+                    <dt>Total{hasUnpriced ? " parcial — a loja confirma o valor final" : ""}</dt>
+                    <dd className="whitespace-nowrap text-[var(--accent)]">
+                      {totalKnown ? brl(total) : "A calcular"}
+                    </dd>
+                  </div>
+                  {hasUnpriced && <PartialTotalWarning compact />}
                 </dl>
 
               </>
@@ -1782,16 +2012,28 @@ function CheckoutSheet({ settings, entries, subtotal, account, onSaveAccount, on
         <div className="border-t border-[var(--border)] bg-white px-5 pb-safe pt-3 shadow-[0_-10px_24px_-18px_rgba(35,33,38,0.45)] sm:px-6">
           {error && <p role="alert" className="mb-3 rounded-2xl bg-[var(--accent)]/10 p-3.5 text-sm font-semibold text-[var(--accent)]">{error}</p>}
           <div className="mb-2.5 flex items-baseline justify-between gap-3">
-            <span className="text-sm font-bold text-[var(--dim)]">
-              Total{hasUnpriced ? " parcial" : ""}{fulfillment === "entrega" ? (deliveryFee > 0 ? ` (com taxa de ${brl(deliveryFee)})` : " (entrega grátis)") : " (retirada)"}
-              {hasUnpriced && <span className="block text-xs font-semibold text-[#92400e]">+ itens com preço a confirmar pela loja</span>}
+            <span className="min-w-0 text-sm font-bold text-[var(--dim)]">
+              {outOfArea
+                ? "Fora da área de entrega"
+                : cepIncomplete
+                  ? "Total a calcular pelo CEP"
+                  : <>Total{hasUnpriced ? " parcial" : ""}{fulfillment === "entrega" ? (deliveryFee > 0 ? ` (com taxa de ${brl(deliveryFee)})` : " (entrega grátis)") : " (sem taxa — retirada)"}</>}
+              {hasUnpriced && totalKnown && <span className="block text-xs font-semibold text-[#92400e]">A loja confirma o valor final antes do preparo</span>}
             </span>
-            <span className="font-[family-name:var(--font-display)] text-2xl font-extrabold text-[var(--accent)]">{brl(total)}</span>
+            <span className="whitespace-nowrap font-[family-name:var(--font-display)] text-2xl font-extrabold text-[var(--accent)]">
+              {totalKnown ? brl(total) : "—"}
+            </span>
           </div>
           <button type="button" onClick={submit} disabled={place.isPending || outOfArea}
             className="mb-3 flex w-full items-center justify-center gap-2.5 rounded-2xl bg-[var(--accent)] px-6 py-4 text-lg font-extrabold text-[var(--on-accent)] disabled:opacity-60">
             <FlatIcon name={outOfArea ? "mapPin" : "check"} className="h-5 w-5" />
-            {place.isPending ? "Enviando pedido…" : outOfArea ? "CEP fora da área de entrega" : `Confirmar pedido · ${brl(total)}`}
+            {place.isPending
+              ? "Enviando pedido…"
+              : outOfArea
+                ? "CEP fora da área — retire na loja"
+                : cepIncomplete
+                  ? "Informe o CEP para calcular a taxa"
+                  : `Confirmar pedido · ${hasUnpriced ? "total parcial " : ""}${brl(total)}`}
           </button>
         </div>
       )}
@@ -1871,7 +2113,7 @@ function OrderConfirmation({ settings, placed, fulfillment, changeForCents, onCl
       <div className="mt-6">
         <OrderTimeline status={currentStatus} fulfillment={fulfillment} />
         <p className="mt-2 text-center">
-          <StatusBadge status={currentStatus} />
+          <StatusBadge status={currentStatus} fulfillment={fulfillment} />
         </p>
       </div>
       {currentStatus === "cancelado" && (
@@ -1883,11 +2125,20 @@ function OrderConfirmation({ settings, placed, fulfillment, changeForCents, onCl
         <FlatIcon name="refresh" className="h-4 w-4" /> Atualizar status
       </button>
 
+      {placed.hasUnpriced && <div className="mt-5"><PartialTotalWarning /></div>}
       <dl className="mt-5 space-y-1.5 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4 text-sm">
-        <div className="flex justify-between"><dt>Subtotal</dt><dd className="font-semibold">{brl(placed.subtotalCents)}</dd></div>
-        <div className="flex justify-between"><dt>Taxa de entrega</dt><dd className="font-semibold">{placed.deliveryFeeCents > 0 ? brl(placed.deliveryFeeCents) : "Grátis"}</dd></div>
-        {placed.deliveryFeeNote && <p className="text-xs leading-relaxed text-[var(--dim)]">{placed.deliveryFeeNote}</p>}
-        <div className="flex justify-between text-base font-extrabold"><dt>Total{placed.hasUnpriced ? " parcial" : ""}</dt><dd className="text-[var(--accent)]">{brl(placed.totalCents)}</dd></div>
+        <div className="flex justify-between"><dt>Subtotal{placed.hasUnpriced ? " parcial" : ""}</dt><dd className="font-semibold whitespace-nowrap">{brl(placed.subtotalCents)}</dd></div>
+        <div className="flex justify-between gap-3">
+          <dt>{fulfillment === "retirada" ? "Retirada na loja" : "Taxa de entrega"}</dt>
+          <dd className="font-semibold whitespace-nowrap">
+            {fulfillment === "retirada" ? "Sem taxa — retirada" : placed.deliveryFeeCents > 0 ? brl(placed.deliveryFeeCents) : "Grátis"}
+          </dd>
+        </div>
+        {placed.deliveryFeeNote && fulfillment === "entrega" && <p className="text-xs leading-relaxed text-[var(--dim)]">{placed.deliveryFeeNote}</p>}
+        <div className="flex justify-between gap-3 text-base font-extrabold">
+          <dt>Total{placed.hasUnpriced ? " parcial — a loja confirma o valor final" : ""}</dt>
+          <dd className="whitespace-nowrap text-[var(--accent)]">{brl(placed.totalCents)}</dd>
+        </div>
         <div className="flex justify-between"><dt>Pagamento</dt><dd className="font-semibold">{PAYMENT_LABELS[placed.paymentMethod]}</dd></div>
       </dl>
 
@@ -1913,7 +2164,14 @@ function OrderConfirmation({ settings, placed, fulfillment, changeForCents, onCl
         </p>
       </section>
 
-      {placed.paymentMethod === "pix" && placed.pixPayload && (
+      {placed.paymentMethod === "pix" && placed.hasUnpriced && (
+        <p className="mt-5 rounded-2xl border-2 border-[#f59e0b] bg-[#fffbeb] p-4 text-sm font-semibold leading-relaxed text-[#92400e]">
+          Pagamento no Pix: como o total ainda é parcial, não pague agora.
+          A loja confirma o valor final e envia o código Pix com o total certo
+          antes do preparo.
+        </p>
+      )}
+      {placed.paymentMethod === "pix" && !placed.hasUnpriced && placed.pixPayload && (
         <section aria-label="Pagar com Pix" className="mt-5 rounded-2xl border-2 border-[var(--accent)]/40 bg-[var(--bg)] p-4">
           <h3 className="flex items-center gap-2 font-[family-name:var(--font-display)] text-xl font-bold">
             <span aria-hidden className="grid h-9 w-9 place-items-center rounded-full bg-[var(--accent-soft)] text-[var(--accent)]">
@@ -1948,13 +2206,15 @@ function OrderConfirmation({ settings, placed, fulfillment, changeForCents, onCl
       {(placed.paymentMethod === "credito_maquininha" || placed.paymentMethod === "debito_maquininha") && (
         <p className="mt-5 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4 text-sm">
           <strong>Pagamento na maquininha:</strong> {fulfillment === "entrega" ? "o entregador leva a maquininha" : "pague no balcão"} —
-          cartão de {placed.paymentMethod === "credito_maquininha" ? "crédito" : "débito"} no valor de {brl(placed.totalCents)}.
+          cartão de {placed.paymentMethod === "credito_maquininha" ? "crédito" : "débito"} no valor {placed.hasUnpriced ? "final confirmado pela loja (o total acima é parcial)" : `de ${brl(placed.totalCents)}`}.
         </p>
       )}
       {placed.paymentMethod === "dinheiro" && (
         <p className="mt-5 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4 text-sm">
-          <strong>Pagamento em dinheiro:</strong> {brl(placed.totalCents)} na {fulfillment === "entrega" ? "entrega" : "retirada"}
-          {changeForCents ? `, com troco para ${brl(changeForCents)} (troco de ${brl(changeForCents - placed.totalCents)}).` : "."}
+          <strong>Pagamento em dinheiro:</strong>{" "}
+          {placed.hasUnpriced
+            ? `valor final confirmado pela loja antes do preparo (total parcial de ${brl(placed.totalCents)}), pago na ${fulfillment === "entrega" ? "entrega" : "retirada"}${changeForCents ? `, com troco para ${brl(changeForCents)} calculado sobre o valor final` : ""}.`
+            : `${brl(placed.totalCents)} na ${fulfillment === "entrega" ? "entrega" : "retirada"}${changeForCents ? `, com troco para ${brl(changeForCents)} (troco de ${brl(changeForCents - placed.totalCents)}).` : "."}`}
         </p>
       )}
 
@@ -2000,20 +2260,38 @@ function CustomerLoginModal({ settings, existing, onClose, onLogin }: {
     }
     /* Mesmo e-mail de antes neste aparelho: endereços e pedidos voltam junto. */
     const keep = existing && existing.email === cleanEmail ? existing : null;
-    onLogin({
+    onLogin(linkGuestOrders({
       name: accountName.trim(),
       email: cleanEmail,
       phone: phone.trim() || keep?.phone || "",
       addresses: keep?.addresses ?? [],
       orders: keep?.orders ?? [],
       loggedIn: true,
+      provider: "manual",
+      lastPaymentMethod: keep?.lastPaymentMethod,
+      defaultAddressId: keep?.defaultAddressId,
+    }));
+  };
+
+  /* Entrar com Google em 1 toque, sem formulário antes. Demonstração
+     honesta: cria/continua a conta local deste aparelho (OAuth de verdade
+     na versão final) e nunca pede senha do Gmail. Nome/telefone podem ser
+     completados depois, em Minha conta ou no checkout. */
+  const enterWithGoogle = () => {
+    if (existing) {
+      onLogin(linkGuestOrders({ ...existing, loggedIn: true, provider: "google" }));
+      return;
+    }
+    onLogin({
+      name: "", email: "", phone: "",
+      addresses: [], orders: [], loggedIn: true, provider: "google",
     });
   };
 
   return (
     <div className="fixed inset-0 z-[60] flex items-end bg-black/45 sm:items-center sm:justify-center"
       role="dialog" aria-modal="true" aria-label="Entrar">
-      <div className="max-h-[94dvh] w-full overflow-y-auto rounded-t-[28px] bg-white p-5 pb-safe sm:max-w-md sm:rounded-[28px] sm:p-6">
+      <div className="max-h-[92dvh] w-full overflow-y-auto rounded-t-[28px] bg-white p-5 pb-8 pt-6 sm:max-w-md sm:rounded-[28px] sm:p-6 sm:pb-8">
         <div className="flex items-start justify-between gap-3">
           <div>
             <DeliLogo className="h-12" />
@@ -2021,9 +2299,9 @@ function CustomerLoginModal({ settings, existing, onClose, onLogin }: {
               Entrar
             </h2>
             <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">
-              Entre com sua conta Google para ter sua conta de cliente na {settings.name}: dados e
-              endereços salvos para pedir mais rápido, com a taxa de entrega calculada pelo seu CEP, e o
-              histórico dos seus pedidos.
+              Um toque e pronto: sua conta de cliente na {settings.name} guarda dados e
+              endereços para pedir mais rápido, com a taxa de entrega calculada pelo seu CEP, e o
+              histórico dos seus pedidos — inclusive os feitos antes, com o mesmo telefone.
             </p>
           </div>
           <button type="button" onClick={onClose} aria-label="Fechar login"
@@ -2032,37 +2310,44 @@ function CustomerLoginModal({ settings, existing, onClose, onLogin }: {
           </button>
         </div>
 
-        {existing && !existing.loggedIn && (
-          <button type="button"
-            onClick={() => onLogin({ ...existing, loggedIn: true })}
-            className="mt-4 flex w-full items-center gap-3 rounded-2xl border-2 border-[var(--border)] bg-white px-4 py-3 text-left font-bold text-[#232126]">
-            <GoogleIcon className="h-6 w-6" />
-            <span className="min-w-0">
-              Continuar como {existing.name.trim().split(/\s+/)[0] || existing.email}
-              <span className="block truncate text-sm font-semibold text-[var(--dim)]">{existing.email}</span>
-            </span>
-          </button>
-        )}
+        <button type="button" onClick={enterWithGoogle}
+          aria-label="Entrar com Google"
+          className="mt-5 flex w-full items-center justify-center gap-3 rounded-2xl border-2 border-[var(--border)] bg-white px-6 py-4 text-lg font-extrabold text-[#232126]">
+          <GoogleIcon className="h-6 w-6" />
+          {existing && !existing.loggedIn
+            ? `Continuar como ${existing.name.trim().split(/\s+/)[0] || existing.email || "cliente"}`
+            : "Entrar com Google"}
+        </button>
+        <p className="mt-2.5 text-center text-xs leading-relaxed text-[var(--dim)]">
+          Demonstração: nesta versão a conta fica salva neste aparelho e o login Google de verdade
+          (OAuth) entra na versão final. Nunca pedimos a senha do seu Gmail.
+        </p>
+
+        <div className="mt-5 flex items-center gap-3" aria-hidden>
+          <span className="h-px flex-1 bg-[var(--border)]" />
+          <span className="text-xs font-extrabold uppercase tracking-wide text-[var(--dim)]">ou preencher manualmente</span>
+          <span className="h-px flex-1 bg-[var(--border)]" />
+        </div>
 
         <form className="mt-4" onSubmit={(e) => { e.preventDefault(); submit(); }}>
           <label className="block text-sm font-semibold">Como te chamamos
-            <input aria-label="Como te chamamos na conta" {...FIELDS.saveSettings.name} value={accountName} onChange={(e) => setAccountName(e.target.value)}
+            <input aria-label="Como te chamamos na conta" {...FIELDS.saveSettings.name} value={accountName} onChange={(e) => { setAccountName(e.target.value); setError(""); }}
               autoComplete="given-name" placeholder="Como te chamamos?" className={field} /></label>
           <label className="mt-3 block text-sm font-semibold">E-mail da sua conta Google (Gmail)
-            <input aria-label="E-mail da conta Google" value={email} onChange={(e) => setEmail(e.target.value)}
+            <input aria-label="E-mail da conta Google" value={email} onChange={(e) => { setEmail(e.target.value); setError(""); }}
               type="email" inputMode="email" autoComplete="email" placeholder="seunome@gmail.com" className={field} /></label>
           <label className="mt-3 block text-sm font-semibold">Telefone / WhatsApp (com DDD)
             <input aria-label="Telefone da conta" value={phone}
-              onChange={(e) => setPhone(formatPhone(e.target.value))}
+              onChange={(e) => { setPhone(formatPhone(e.target.value)); setError(""); }}
               inputMode="tel" autoComplete="tel" placeholder="(11) 99999-9999" className={field} /></label>
           {error && <p role="alert" className="mt-3 rounded-2xl bg-[var(--accent)]/10 p-3.5 text-sm font-semibold text-[var(--accent)]">{error}</p>}
           <button type="submit"
-            className="mt-4 flex w-full items-center justify-center gap-3 rounded-2xl border-2 border-[var(--border)] bg-white px-6 py-4 text-lg font-extrabold text-[#232126]">
-            <GoogleIcon className="h-6 w-6" /> Entrar com Google
+            className="mt-4 flex w-full items-center justify-center gap-3 rounded-2xl bg-[var(--accent)] px-6 py-4 text-lg font-extrabold text-white">
+            Criar conta neste aparelho
           </button>
           <p className="mt-3 text-center text-xs leading-relaxed text-[var(--dim)]">
-            Demonstração: nesta versão sua conta fica salva neste aparelho e o login Google de verdade
-            (OAuth) entra na versão final. Nunca pedimos a senha do seu Gmail.
+            Informe o telefone que você usou nos pedidos anteriores para eles
+            aparecerem no seu histórico.
           </p>
         </form>
       </div>
@@ -2077,7 +2362,7 @@ function SavedOrderStatus({ saved }: { saved: SavedOrder }) {
     refetchInterval: 30000,
   });
   if (!status.data?.found || !status.data.status) return null;
-  return <StatusBadge status={status.data.status} />;
+  return <StatusBadge status={status.data.status} fulfillment={saved.fulfillment} />;
 }
 
 function CustomerAccountSheet({ settings, account, onSave, onLogout, onRepeat, onClose }: {
@@ -2105,8 +2390,8 @@ function CustomerAccountSheet({ settings, account, onSave, onLogout, onRepeat, o
       setNotice("Telefone incompleto — informe com DDD.");
       return;
     }
-    onSave({ ...account, name: accountName.trim(), phone: phone.trim() });
-    setNotice("Dados salvos.");
+    onSave(linkGuestOrders({ ...account, name: accountName.trim(), phone: phone.trim() }));
+    setNotice("Dados salvos. Pedidos anteriores com esse telefone entram no seu histórico.");
   };
 
   const saveAddress = () => {
@@ -2137,12 +2422,18 @@ function CustomerAccountSheet({ settings, account, onSave, onLogout, onRepeat, o
     setNotice("Endereço salvo. No checkout ele já entra com o CEP para calcular a taxa.");
   };
 
+  const cepStatus = useCepAutofill(
+    editing?.cep ?? "",
+    editing?.street ?? "",
+    editing?.neighborhood ?? "",
+    (street, neighborhood) => setEditing((e) => (e ? { ...e, street, neighborhood } : e)),
+  );
   const editingQuote = editing ? quoteDelivery(settings, editing.cep, 0) : null;
 
   return (
     <div className="fixed inset-0 z-[60] flex items-end bg-black/45 sm:items-center sm:justify-center"
       role="dialog" aria-modal="true" aria-label="Minha conta">
-      <div className="max-h-[94dvh] w-full overflow-y-auto rounded-t-[28px] bg-white p-5 pb-safe sm:max-w-xl sm:rounded-[28px] sm:p-6">
+      <div className="max-h-[92dvh] w-full overflow-y-auto rounded-t-[28px] bg-white p-5 pb-8 pt-6 sm:max-w-xl sm:rounded-[28px] sm:p-6 sm:pb-8">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
             <span aria-hidden className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-[var(--accent)] text-xl font-black text-white">
@@ -2152,7 +2443,9 @@ function CustomerAccountSheet({ settings, account, onSave, onLogout, onRepeat, o
               <h2 className="font-[family-name:var(--font-display)] text-2xl font-extrabold tracking-tight">
                 Olá, {firstName}!
               </h2>
-              <p className="truncate text-sm font-semibold text-[var(--dim)]">{account.email}</p>
+              <p className="truncate text-sm font-semibold text-[var(--dim)]">
+                {account.email || "Conta Google · demonstração neste aparelho"}
+              </p>
             </div>
           </div>
           <button type="button" onClick={onClose} aria-label="Fechar minha conta"
@@ -2196,7 +2489,11 @@ function CustomerAccountSheet({ settings, account, onSave, onLogout, onRepeat, o
               <li key={a.id} className="rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="font-extrabold">{a.label} <span className="font-bold text-[var(--dim)]">· CEP {a.cep}</span></p>
+                    <p className="font-extrabold">{a.label} <span className="font-bold text-[var(--dim)]">· CEP {a.cep}</span>
+                      {account.defaultAddressId === a.id && (
+                        <span className="ml-2 rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[11px] font-extrabold text-[var(--accent)]">Padrão</span>
+                      )}
+                    </p>
                     <p className="mt-0.5 text-sm leading-relaxed text-[var(--dim)]">
                       {a.street}, {a.number}{a.complement ? ` — ${a.complement}` : ""}, {a.neighborhood}
                       {a.reference ? ` (${a.reference})` : ""}
@@ -2210,7 +2507,14 @@ function CustomerAccountSheet({ settings, account, onSave, onLogout, onRepeat, o
                         : `Taxa de entrega aqui: ${q.feeCents > 0 ? brl(q.feeCents) : "grátis"}${q.distanceKm != null ? ` · ${kmText(q.distanceKm)} pelo CEP` : ""}`}
                     </p>
                   </div>
-                  <div className="flex shrink-0 gap-1">
+                  <div className="flex shrink-0 flex-wrap justify-end gap-1">
+                    {account.defaultAddressId !== a.id && (
+                      <button type="button" aria-label={`Usar endereço ${a.label} como padrão`}
+                        onClick={() => { onSave({ ...account, defaultAddressId: a.id }); setNotice(`Endereço “${a.label}” agora é o padrão no checkout.`); }}
+                        className="min-h-11 rounded-full border border-[var(--border)] px-3 py-2 text-[13px] font-bold text-[var(--accent)]">
+                        Usar como padrão
+                      </button>
+                    )}
                     <button type="button" aria-label={`Editar endereço ${a.label}`} onClick={() => setEditing({ ...a })}
                       className="grid h-11 w-11 place-items-center rounded-full border border-[var(--border)] text-[var(--dim)]">
                       <FlatIcon name="pencil" className="h-[18px] w-[18px]" />
@@ -2252,6 +2556,13 @@ function CustomerAccountSheet({ settings, account, onSave, onLogout, onRepeat, o
                     : `Taxa aqui: ${editingQuote.feeCents > 0 ? brl(editingQuote.feeCents) : "grátis"}`
                 )}
               </div>
+              {cepStatus !== "" && (
+                <p role="status" className="text-xs font-semibold text-[var(--dim)] sm:col-span-3">
+                  {cepStatus === "buscando" && "Buscando rua e bairro pelo CEP…"}
+                  {cepStatus === "ok" && "Rua e bairro preenchidos pelo CEP — confira e informe o número."}
+                  {cepStatus === "falhou" && "Não foi possível buscar esse CEP agora — preencha rua e bairro manualmente."}
+                </p>
+              )}
               <label className="text-sm font-semibold sm:col-span-2">Rua / Avenida
                 <input aria-label="Rua do endereço salvo" value={editing.street}
                   onChange={(e) => setEditing({ ...editing, street: e.target.value })}
@@ -2316,7 +2627,12 @@ function CustomerAccountSheet({ settings, account, onSave, onLogout, onRepeat, o
                   {o.lines.map((l) => `${l.qty}x ${l.name}`).join(" · ")}
                 </p>
                 <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
-                  <p className="font-extrabold text-[var(--accent)]">{brl(o.totalCents)}</p>
+                  <p className="font-extrabold text-[var(--accent)]">
+                    {brl(o.totalCents)}
+                    {(o.hasUnpriced || o.lines.some((l) => l.unitPriceCents === 0)) && (
+                      <span className="block text-xs font-bold text-[#92400e]">total parcial — loja confirma o valor final</span>
+                    )}
+                  </p>
                   <button type="button"
                     onClick={() => {
                       const note = onRepeat(o);
@@ -2380,13 +2696,15 @@ function AccessScreen({ settings, initialRole, onBack, onPickRole, onEnter }: {
   const submit = () => {
     const u = user.trim().toLowerCase();
     const pw = password.trim().toLowerCase();
-    const match = (Object.keys(DEMO_LOGINS) as AccessRole[])
-      .find((r) => DEMO_LOGINS[r].user === u && DEMO_LOGINS[r].password === pw);
-    if (match) {
+    /* Sessões separadas: o login precisa ser do perfil escolhido. Estar
+       logado no Admin não abre a Cozinha (e vice-versa) sem o login dela. */
+    if (DEMO_LOGINS[role].user === u && DEMO_LOGINS[role].password === pw) {
       setError("");
-      onEnter(match);
+      onEnter(role);
     } else {
-      setError("Usuário ou senha incorretos. Confira o perfil escolhido e tente de novo.");
+      setError(role === "admin"
+        ? "Login do Admin incorreto. A Cozinha tem login próprio — escolha o perfil dela acima."
+        : "Login da Cozinha incorreto. O Admin tem login próprio — escolha o perfil dele acima.");
     }
   };
 
@@ -2441,11 +2759,11 @@ function AccessScreen({ settings, initialRole, onBack, onPickRole, onEnter }: {
         </div>
 
         <label className="mt-5 block text-sm font-semibold">Usuário
-          <input aria-label="Usuário de acesso" value={user} onChange={(e) => setUser(e.target.value)}
+          <input aria-label="Usuário de acesso" value={user} onChange={(e) => { setUser(e.target.value); setError(""); }}
             autoComplete="username" placeholder={demo.user} className={field} />
         </label>
         <label className="mt-3 block text-sm font-semibold">Senha
-          <input aria-label="Senha de acesso" type="password" value={password} onChange={(e) => setPassword(e.target.value)}
+          <input aria-label="Senha de acesso" type="password" value={password} onChange={(e) => { setPassword(e.target.value); setError(""); }}
             autoComplete="current-password" placeholder="••••••" className={field} />
         </label>
         {error && <p role="alert" className="mt-3 rounded-2xl bg-[var(--accent)]/10 p-3.5 text-sm font-semibold text-[var(--accent)]">{error}</p>}
@@ -2517,8 +2835,9 @@ function Kitchen({ settings, isOwner, onBack, onLogout }: {
           </div>
         </div>
       </header>
-      {/* Som grande e fixo: numa cozinha barulhenta, o estado precisa ser óbvio. */}
-      <div className="sticky top-0 z-30 -mx-4 mt-3 border-b border-[var(--border)] bg-white/95 px-4 py-3 shadow-[0_10px_24px_-18px_rgba(35,33,38,0.45)] backdrop-blur sm:-mx-6 sm:px-6">
+      {/* Som grande e óbvio no topo da fila — sem barra fixa cobrindo os
+          cartões ao rolar. */}
+      <div className="mt-3 rounded-3xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
         <SoundControls soundOn={soundOn} onToggle={setSoundOn} />
       </div>
 
@@ -2526,7 +2845,7 @@ function Kitchen({ settings, isOwner, onBack, onLogout }: {
         <div role="alert" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-3xl border-2 p-4"
           style={{ borderColor: STATUS_COLORS.recebido.solid, backgroundColor: STATUS_COLORS.recebido.soft, color: STATUS_COLORS.recebido.text }}>
           <p className="font-extrabold">
-            Pedido novo nº {lastNewOrder.id} — {lastNewOrder.customerName} · {lastNewOrder.lines.reduce((a, l) => a + l.qty, 0)} itens ·{" "}
+            Pedido novo nº {lastNewOrder.id} · {lastNewOrder.lines.reduce((a, l) => a + l.qty, 0)} itens ·{" "}
             {lastNewOrder.fulfillment === "entrega" ? "entrega" : "retirada"}
           </p>
           <button type="button" onClick={clearLastNewOrder}
@@ -2613,45 +2932,40 @@ function Kitchen({ settings, isOwner, onBack, onLogout }: {
                           <FlatIcon name="clock" className="h-4 w-4" /> esperando {elapsed(o.createdAt)}
                         </span>
                       </p>
-                      <StatusBadge status={o.status} />
+                      <StatusBadge status={o.status} fulfillment={o.fulfillment} />
                     </div>
                     <div className="mt-3">
                       <OrderTimeline status={o.status} fulfillment={o.fulfillment} />
                     </div>
-                    <p className="mt-3 text-sm">
-                      <strong>{o.customerName}</strong> ·{" "}
-                      <a href={`tel:${o.customerPhone.replace(/\D/g, "")}`} className="font-semibold text-[var(--accent)] underline">{o.customerPhone}</a>
+                    {/* Cozinha vê só o necessário para preparar: tipo do
+                        pedido, itens, observações e status. Telefone,
+                        endereço e pagamento ficam na expedição (Admin). */}
+                    <p className="mt-3">
+                      <span className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-extrabold text-white"
+                        style={{ backgroundColor: c.solid }}>
+                        <FlatIcon name={o.fulfillment === "entrega" ? "bike" : "store"} className="h-4 w-4" />
+                        {o.fulfillment === "entrega" ? "Entrega" : "Retirada na loja (balcão)"}
+                      </span>
                     </p>
-                    <p className="text-sm font-semibold" style={{ color: c.solid }}>
-                      {o.fulfillment === "entrega"
-                        ? `Entrega: ${o.addressStreet}, ${o.addressNumber}${o.addressComplement ? ` — ${o.addressComplement}` : ""}, ${o.addressNeighborhood}${o.addressCep ? ` · CEP ${o.addressCep}` : ""}${o.addressReference ? ` (${o.addressReference})` : ""}`
-                        : "Retirada na loja (balcão)"}
-                    </p>
-                    {o.fulfillment === "entrega" && (
-                      <p className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-soft)] px-2.5 py-1 text-[13px] font-extrabold text-[var(--accent-deep)]">
-                        <FlatIcon name="bike" className="h-4 w-4" />
-                        Taxa de entrega: {o.deliveryFeeCents > 0 ? brl(o.deliveryFeeCents) : "grátis"}
-                        {o.deliveryDistanceKm != null ? ` · ${kmText(o.deliveryDistanceKm)} estimados pelo CEP` : ""}
-                        {settings.deliveryConfigIsExample ? " · valores de exemplo" : ""}
-                      </p>
-                    )}
                     <ul className="mt-3 space-y-1 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3.5 text-[15px]">
                       {o.lines.map((l, i) => (
-                        <li key={i} className="font-semibold">{l.qty}x {l.name}</li>
+                        <li key={i} className="font-semibold">
+                          {l.qty}x {l.name}
+                          {l.unitPriceCents === 0 && (
+                            <span className="ml-2 rounded-full bg-[#fef3c7] px-2 py-0.5 text-[11px] font-extrabold text-[#92400e]">
+                              preço a confirmar
+                            </span>
+                          )}
+                        </li>
                       ))}
                     </ul>
+                    {o.hasUnpriced && <div className="mt-2"><PartialTotalWarning compact /></div>}
                     {o.notes && (
                       <p className="mt-2 rounded-2xl p-3 text-sm font-bold"
                         style={{ backgroundColor: STATUS_COLORS.recebido.soft, color: STATUS_COLORS.recebido.text }}>
                         Observação: {o.notes}
                       </p>
                     )}
-                    <p className="mt-2.5 text-sm text-[var(--dim)]">
-                      Pagamento: <strong className="text-[var(--text)]">{PAYMENT_LABELS[o.paymentMethod]}</strong>
-                      {o.paymentMethod === "dinheiro" && o.changeForCents
-                        ? ` · troco para ${brl(o.changeForCents)}`
-                        : ""}
-                    </p>
                     <div className="mt-3.5 flex flex-wrap items-center gap-2">
                       {next && (
                         <button type="button" disabled={updateStatus.isPending}
@@ -2659,15 +2973,9 @@ function Kitchen({ settings, isOwner, onBack, onLogout }: {
                           className="inline-flex flex-1 items-center justify-center gap-2 rounded-full px-4 py-3 text-sm font-extrabold text-white disabled:opacity-60"
                           style={{ backgroundColor: STATUS_COLORS[next].solid }}>
                           <FlatIcon name={STATUS_ICONS[next]} className="h-[18px] w-[18px]" />
-                          Avançar: {STATUS_LABELS[next]}
+                          Avançar: {statusLabel(next, o.fulfillment)}
                         </button>
                       )}
-                      <a href={waLink(o.customerPhone, customerWhatsAppMessage(o, settings))}
-                        target="_blank" rel="noreferrer"
-                        aria-label={`Enviar confirmação do pedido ${o.id} no WhatsApp de ${o.customerName}`}
-                        className="inline-flex items-center gap-2 rounded-full bg-[#128c4b] px-4 py-3 text-sm font-bold text-white">
-                        <SocialIcon network="whatsapp" /> WhatsApp do cliente
-                      </a>
                       {o.status !== "cancelado" && o.status !== "concluido" && (
                         confirmCancel === o.id ? (
                           <>
@@ -2866,54 +3174,66 @@ function Admin({ settings, items, isOwner, onBack, onLogout }: { settings: Setti
               {visible.filter((i) => i.category === cat).map((i) => {
                 const img = itemImage(i);
                 return (
-                  <li key={i.id} className="flex items-center gap-3 py-3">
-                    {img ? (
-                      <img src={img} alt="" className="h-14 w-14 shrink-0 rounded-xl object-cover" loading="lazy" />
-                    ) : (
-                      <span aria-hidden className="grid h-14 w-14 shrink-0 place-items-center rounded-xl bg-[var(--accent-soft)] font-[family-name:var(--font-display)] text-2xl font-black text-[var(--accent)]">
-                        {displayName(i.name).charAt(0)}
-                      </span>
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-semibold">{displayName(i.name)}</p>
-                      <p className="text-sm text-[var(--dim)]">
-                        {priceOf(i) > 0 ? brl(priceOf(i)) : "Preço a confirmar"}
-                        {i.promoPriceCents != null ? ` (promo, de ${brl(i.priceCents)})` : ""}
-                        {!i.available && <span className="font-bold text-[var(--accent)]"> · esgotado hoje</span>}
-                      </p>
+                  <li key={i.id} className="py-3">
+                    {/* Celular: nome inteiro e preço sem quebra em cima,
+                        ações em linha própria embaixo — nada truncado. */}
+                    <div className="flex items-center gap-3">
+                      {img ? (
+                        <img src={img} alt="" className="h-14 w-14 shrink-0 rounded-xl object-cover" loading="lazy" />
+                      ) : (
+                        <span aria-hidden className="grid h-14 w-14 shrink-0 place-items-center rounded-xl bg-[var(--accent-soft)] font-[family-name:var(--font-display)] text-2xl font-black text-[var(--accent)]">
+                          {displayName(i.name).charAt(0)}
+                        </span>
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <p className="font-semibold leading-snug">{displayName(i.name)}</p>
+                        <p className="mt-0.5 text-sm text-[var(--dim)]">
+                          <span className="whitespace-nowrap font-bold text-[var(--text)]">
+                            {priceOf(i) > 0 ? brl(priceOf(i)) : "Preço a confirmar"}
+                          </span>
+                          {i.promoPriceCents != null && (
+                            <span className="whitespace-nowrap"> (promo, de {brl(i.priceCents)})</span>
+                          )}
+                          {!i.available && <span className="font-bold text-[var(--accent)]"> · esgotado hoje</span>}
+                        </p>
+                      </div>
                     </div>
-                    <button type="button" role="switch" aria-checked={i.available}
-                      aria-label={`${displayName(i.name)} disponível`}
-                      disabled={saveItem.isPending}
-                      onClick={() => saveItem.mutate({
-                        id: i.id, name: i.name, description: i.description, category: i.category,
-                        price: fromCents(i.priceCents), promoPrice: fromCents(i.promoPriceCents),
-                        badge: i.badge, imageKey: i.imageKey, imageUrl: i.imageUrl,
-                        available: !i.available, featured: i.featured, sortOrder: i.sortOrder,
-                      })}
-                      className={`relative h-8 w-14 shrink-0 rounded-full transition-colors ${i.available ? "bg-[var(--green)]" : "bg-[#d8d2da]"}`}>
-                      <span aria-hidden className={`absolute top-1 h-6 w-6 rounded-full bg-white transition-all ${i.available ? "left-7" : "left-1"}`} />
-                    </button>
-                    <span className="hidden w-20 text-xs font-bold text-[var(--dim)] sm:block">
-                      {i.available ? "Disponível" : "Esgotado"}
-                    </span>
-                    {confirmDelete === i.id ? (
-                      <span className="flex shrink-0 items-center gap-1.5">
-                        <button type="button" onClick={() => deleteItem.mutate(i.id)}
-                          aria-label={`Confirmar exclusão de ${displayName(i.name)}`}
-                          className="rounded-full bg-[var(--accent)] px-3.5 py-2 text-sm font-bold text-[var(--on-accent)]">Excluir mesmo</button>
-                        <button type="button" onClick={() => setConfirmDelete(null)}
-                          className="rounded-full border border-[var(--border)] px-3.5 py-2 text-sm font-semibold">Voltar</button>
+                    <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-2 pl-[68px]">
+                      <span className="inline-flex items-center gap-2">
+                        <button type="button" role="switch" aria-checked={i.available}
+                          aria-label={`${displayName(i.name)} disponível`}
+                          disabled={saveItem.isPending}
+                          onClick={() => saveItem.mutate({
+                            id: i.id, name: i.name, description: i.description, category: i.category,
+                            price: fromCents(i.priceCents), promoPrice: fromCents(i.promoPriceCents),
+                            badge: i.badge, imageKey: i.imageKey, imageUrl: i.imageUrl,
+                            available: !i.available, featured: i.featured, sortOrder: i.sortOrder,
+                          })}
+                          className={`relative h-8 w-14 shrink-0 rounded-full transition-colors ${i.available ? "bg-[var(--green)]" : "bg-[#d8d2da]"}`}>
+                          <span aria-hidden className={`absolute top-1 h-6 w-6 rounded-full bg-white transition-all ${i.available ? "left-7" : "left-1"}`} />
+                        </button>
+                        <span className="text-xs font-bold text-[var(--dim)]">
+                          {i.available ? "Disponível" : "Esgotado"}
+                        </span>
                       </span>
-                    ) : (
-                      <span className="flex shrink-0 items-center gap-1">
-                        <button type="button" aria-label={`Editar ${displayName(i.name)}`}
-                          onClick={() => setDraft({ id: i.id, name: displayName(i.name), description: displayDescription(i.description), category: i.category, price: fromCents(i.priceCents), promoPrice: fromCents(i.promoPriceCents), badge: norm(i.badge) === "8 fatias" ? "" : i.badge, imageKey: i.imageKey || (NAME_IMAGE_KEYS[norm(i.name)] ?? ""), imageUrl: i.imageUrl, available: i.available, featured: i.featured, sortOrder: i.sortOrder })}
-                          className="min-h-11 rounded-full border border-[var(--border)] px-4 py-2 text-sm font-bold">Editar</button>
-                        <button type="button" aria-label={`Excluir ${displayName(i.name)}`} onClick={() => setConfirmDelete(i.id)}
-                          className="min-h-11 rounded-full px-2.5 py-2 text-[13px] font-semibold text-[var(--dim)] hover:text-[var(--accent)]">Excluir</button>
-                      </span>
-                    )}
+                      {confirmDelete === i.id ? (
+                        <span className="flex flex-wrap items-center gap-1.5">
+                          <button type="button" onClick={() => deleteItem.mutate(i.id)}
+                            aria-label={`Confirmar exclusão de ${displayName(i.name)}`}
+                            className="min-h-11 rounded-full bg-[var(--accent)] px-3.5 py-2 text-sm font-bold text-[var(--on-accent)]">Excluir mesmo</button>
+                          <button type="button" onClick={() => setConfirmDelete(null)}
+                            className="min-h-11 rounded-full border border-[var(--border)] px-3.5 py-2 text-sm font-semibold">Voltar</button>
+                        </span>
+                      ) : (
+                        <span className="flex items-center gap-1">
+                          <button type="button" aria-label={`Editar ${displayName(i.name)}`}
+                            onClick={() => setDraft({ id: i.id, name: displayName(i.name), description: displayDescription(i.description), category: i.category, price: fromCents(i.priceCents), promoPrice: fromCents(i.promoPriceCents), badge: norm(i.badge) === "8 fatias" ? "" : i.badge, imageKey: i.imageKey || (NAME_IMAGE_KEYS[norm(i.name)] ?? ""), imageUrl: i.imageUrl, available: i.available, featured: i.featured, sortOrder: i.sortOrder })}
+                            className="min-h-11 rounded-full border border-[var(--border)] px-4 py-2 text-sm font-bold">Editar</button>
+                          <button type="button" aria-label={`Excluir ${displayName(i.name)}`} onClick={() => setConfirmDelete(i.id)}
+                            className="min-h-11 rounded-full px-2.5 py-2 text-[13px] font-semibold text-[var(--dim)] hover:text-[var(--accent)]">Excluir</button>
+                        </span>
+                      )}
+                    </div>
                   </li>
                 );
               })}
@@ -2927,7 +3247,7 @@ function Admin({ settings, items, isOwner, onBack, onLogout }: { settings: Setti
       {draft && (
         <div className="fixed inset-0 z-50 flex items-end bg-black/45 sm:items-center sm:justify-center"
           role="dialog" aria-modal="true" aria-label={draft.id ? `Editar ${draft.name}` : "Novo item"}>
-          <form className="max-h-[94dvh] w-full overflow-y-auto rounded-t-[28px] bg-white p-5 pb-safe sm:max-w-2xl sm:rounded-[28px] sm:p-6"
+          <form className="max-h-[92dvh] w-full overflow-y-auto rounded-t-[28px] bg-white p-5 pb-8 pt-6 sm:max-w-2xl sm:rounded-[28px] sm:p-6 sm:pb-8"
             onSubmit={(e) => { e.preventDefault(); if (!draft.name.trim()) { setNotice("Informe o nome do item."); return; } saveItem.mutate(draft); }}>
             <div className="flex items-center justify-between gap-3">
               <h3 className="font-[family-name:var(--font-display)] text-2xl font-extrabold tracking-tight">
@@ -3208,7 +3528,7 @@ function OrdersDashboard({ settings, isOwner }: { settings: Settings; isOwner: b
         <p className="mt-2 leading-relaxed text-[var(--dim)]">
           Aqui o dono da pizzaria acompanha tudo que foi vendido pelo catálogo: total do dia e do mês, ticket médio,
           sabores mais pedidos e cada pedido com cliente, endereço, forma de pagamento e status
-          (aceito, em preparação, finalizado, saiu para entrega, entregue) — com botão para enviar a confirmação
+          (aceito, em preparação, pronto, saiu para entrega, entregue — na retirada: pronto para retirada e retirado) — com botão para enviar a confirmação
           “Pedido realizado com sucesso” direto no WhatsApp do cliente. O acesso é exclusivo do dono do catálogo.
         </p>
       </section>
@@ -3277,7 +3597,7 @@ function OrdersDashboard({ settings, isOwner }: { settings: Settings; isOwner: b
   const storeWhatsApp = settings.notificationWhatsapp || settings.whatsapp;
   return (
     <div>
-      <div className="sticky top-0 z-30 -mx-1 mb-4 border-b border-[var(--border)] bg-white/95 px-1 py-3 shadow-[0_10px_24px_-18px_rgba(35,33,38,0.45)] backdrop-blur">
+      <div className="mb-4 rounded-3xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
         <SoundControls soundOn={soundOn} onToggle={setSoundOn} />
         {lastNewOrder && (
           <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 p-3.5"
@@ -3300,6 +3620,13 @@ function OrdersDashboard({ settings, isOwner }: { settings: Settings; isOwner: b
         ))}
       </section>
 
+      {valid.some((o) => o.hasUnpriced) && (
+        <p role="alert" className="mt-3 rounded-2xl bg-[#fef3c7] p-3.5 text-sm font-semibold leading-relaxed text-[#92400e]">
+          Atenção: há pedido com <strong>total parcial</strong> (item com preço a confirmar
+          ainda não somado). Os valores de venda acima só fecham quando a loja confirmar
+          o valor final desses itens.
+        </p>
+      )}
       <div className="mt-4 grid gap-4 lg:grid-cols-5">
         <section aria-label="Vendas dos últimos 7 dias" className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 lg:col-span-3">
           <h2 className="font-[family-name:var(--font-display)] text-xl font-bold">Vendas dos últimos 7 dias</h2>
@@ -3391,7 +3718,7 @@ function OrdersDashboard({ settings, isOwner }: { settings: Settings; isOwner: b
                         {new Date(o.createdAt).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
                       </span>
                     </p>
-                    <StatusBadge status={o.status} />
+                    <StatusBadge status={o.status} fulfillment={o.fulfillment} />
                   </div>
                   <div className="mt-3">
                     <OrderTimeline status={o.status} fulfillment={o.fulfillment} />
@@ -3414,6 +3741,7 @@ function OrdersDashboard({ settings, isOwner }: { settings: Settings; isOwner: b
                     ))}
                   </ul>
                   {o.notes && <p className="mt-2 text-sm italic text-[var(--dim)]">“{o.notes}”</p>}
+                  {o.hasUnpriced && <div className="mt-2"><PartialTotalWarning compact /></div>}
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-3 text-sm">
                     <p>
                       <strong>{PAYMENT_LABELS[o.paymentMethod]}</strong>
@@ -3422,9 +3750,9 @@ function OrdersDashboard({ settings, isOwner }: { settings: Settings; isOwner: b
                         : ""}
                       {o.fulfillment === "entrega"
                         ? ` · taxa de entrega ${o.deliveryFeeCents > 0 ? brl(o.deliveryFeeCents) : "grátis"}${o.deliveryDistanceKm != null ? ` (${kmText(o.deliveryDistanceKm)} pelo CEP)` : ""}`
-                        : ""}
+                        : " · sem taxa — retirada"}
                     </p>
-                    <p className="text-base font-extrabold">Total{o.hasUnpriced ? " parcial" : ""}: {brl(o.totalCents)}</p>
+                    <p className="text-base font-extrabold whitespace-nowrap">Total{o.hasUnpriced ? " parcial — a loja confirma o valor final" : ""}: {brl(o.totalCents)}</p>
                   </div>
                   <div className="mt-3 flex flex-wrap items-center gap-2">
                     {next && (
@@ -3433,7 +3761,7 @@ function OrdersDashboard({ settings, isOwner }: { settings: Settings; isOwner: b
                         className="inline-flex min-h-11 items-center gap-2 rounded-full px-5 py-2.5 text-sm font-extrabold text-white disabled:opacity-60"
                         style={{ backgroundColor: STATUS_COLORS[next].solid }}>
                         <FlatIcon name={STATUS_ICONS[next]} className="h-4 w-4" />
-                        Avançar: {STATUS_LABELS[next]}
+                        Avançar: {statusLabel(next, o.fulfillment)}
                       </button>
                     )}
                     <a href={waLink(o.customerPhone, customerWhatsAppMessage(o, settings))}

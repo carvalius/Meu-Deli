@@ -539,6 +539,9 @@ export const Actions = {
         throw new Error("Informe um telefone válido com DDD.");
       }
       if (args.fulfillment === "entrega") {
+        if (cepDigits(args.addressCep).length !== 8) {
+          throw new Error("Informe o CEP de entrega (00000-000) para calcularmos a taxa.");
+        }
         if (!args.addressStreet || !args.addressNumber || !args.addressNeighborhood) {
           throw new Error("Para entrega, informe rua, número e bairro.");
         }
@@ -573,7 +576,9 @@ export const Actions = {
       }
       const deliveryFeeCents = quote ? quote.feeCents : 0;
       const totalCents = subtotalCents + deliveryFeeCents;
-      if (args.paymentMethod === "dinheiro" && args.changeForCents != null && args.changeForCents > 0 && args.changeForCents < totalCents) {
+      // Com item de preço a confirmar o total é parcial: o troco só fecha
+      // depois que a loja confirmar o valor final.
+      if (!hasUnpriced && args.paymentMethod === "dinheiro" && args.changeForCents != null && args.changeForCents > 0 && args.changeForCents < totalCents) {
         throw new Error("O valor para troco é menor que o total do pedido.");
       }
       const now = Date.now();
@@ -614,7 +619,9 @@ export const Actions = {
         totalCents,
         hasUnpriced,
         paymentMethod: args.paymentMethod,
-        pixPayload: args.paymentMethod === "pix"
+        // Total parcial (item a confirmar) nunca vira código Pix: a loja
+        // fecha o valor final primeiro e só então o cliente paga.
+        pixPayload: args.paymentMethod === "pix" && !hasUnpriced
           ? buildPixPayload(s.pixKey, s.pixReceiver || s.name, s.pixCity, totalCents, `PEDIDO${order.id}`)
           : null,
         pixKey: args.paymentMethod === "pix" ? s.pixKey : "",
