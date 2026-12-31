@@ -55,6 +55,10 @@ import logoMeuDeliBranca from "./assets/logo-meu-deli-branca-transparente.png";
 import logoMeuDeliFramboesa from "./assets/logo-meu-deli-framboesa-transparente.png";
 import logoDeliBranca from "./assets/logo-deli-branca-transparente.png";
 import logoDeliFramboesa from "./assets/logo-deli-framboesa-transparente.png";
+/* Logo oficial do Espaço Di Roma enviada por Raffael em 31/12/2026, recortada
+   em círculo com fundo transparente. É o avatar padrão da loja: usar este
+   arquivo exatamente como está, sem redesenhar nem alterar cores/textos. */
+import logoEspacoDiRoma from "./assets/logo-espaco-di-roma-avatar.png";
 
 type Catalog = ApiResponse<typeof api, "getCatalog">;
 type Item = Catalog["items"][number];
@@ -888,13 +892,6 @@ function WhatsAppPreview({ message, label }: { message: string; label: string })
 }
 
 /* ---- Logo/avatar e redes sociais da loja ---- */
-function storeInitials(name: string) {
-  const ignored = new Set(["de", "di", "da", "do", "das", "dos", "e", "pizzaria", "restaurante", "lanchonete", "esfiharia"]);
-  const words = name.split(/\s+/).filter((w) => w && !ignored.has(norm(w)));
-  const picked = (words.length ? words : name.split(/\s+/)).slice(0, 2);
-  return picked.map((w) => w.charAt(0).toUpperCase()).join("") || "L";
-}
-
 
 /** Logo oficial do sistema (arquivos PNG transparentes, padrão único em
  *  todas as telas — nunca redesenhada com fonte):
@@ -916,17 +913,12 @@ function DeliLogo({ variant = "accent", short = false, className = "h-14" }: {
 }
 
 function StoreAvatar({ settings, className = "h-20 w-20 text-3xl" }: { settings: Settings; className?: string }) {
-  if (settings.logoUrl) {
-    return (
-      <img src={settings.logoUrl} alt={`Logo de ${settings.name}`}
-        className={`rounded-full bg-white object-cover ring-2 ring-[#f3c9d8] ${className}`} />
-    );
-  }
+  /* Sem logo enviada pelo lojista, o avatar padrão é a logo oficial do
+     Espaço Di Roma (arquivo enviado por Raffael, sem redesenho). Enviar uma
+     logo no Admin substitui; remover a enviada volta para a oficial. */
   return (
-    <span aria-label={`Avatar de ${settings.name}`} role="img"
-      className={`grid shrink-0 place-items-center rounded-full bg-white font-[family-name:var(--font-display)] font-black text-[var(--accent)] ring-2 ring-[#f3c9d8] ${className}`}>
-      {storeInitials(settings.name)}
-    </span>
+    <img src={settings.logoUrl || logoEspacoDiRoma} alt={`Logo de ${settings.name}`}
+      className={`shrink-0 rounded-full bg-white object-cover ring-2 ring-[#f3c9d8] ${className}`} />
   );
 }
 
@@ -3401,7 +3393,7 @@ function Admin({ settings, items, isOwner, onBack, onLogout }: { settings: Setti
     mutationFn: () => api.saveLogo({ logoUrl: "" }),
     onSuccess: () => {
       setForm((f) => ({ ...f, logoUrl: "" }));
-      setNotice("Logo removida. O topo do cardápio voltou a mostrar o avatar com as iniciais da loja.");
+      setNotice("Logo enviada removida. O topo do cardápio voltou a mostrar a logo oficial do Espaço Di Roma.");
     },
     onError: (e) => setNotice(e.message),
     onSettled: invalidate,
@@ -3686,15 +3678,15 @@ function Admin({ settings, items, isOwner, onBack, onLogout }: { settings: Setti
           <div className="rounded-2xl border border-[var(--accent)]/40 bg-[var(--bg)] p-4 sm:col-span-2">
             <h3 className="font-[family-name:var(--font-display)] text-lg font-bold">Logo da loja</h3>
             <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">
-              Envie a logo ou foto de avatar da loja: ela aparece em destaque no topo do cardápio, ao lado do nome,
-              e você pode trocar quando quiser. Sem logo enviada, o topo mostra um avatar com as iniciais da loja.
-              Prefira uma imagem quadrada (JPG, PNG ou WEBP).
+              A logo oficial do Espaço Di Roma já é o avatar padrão no topo do cardápio, ao lado do nome.
+              Envie outra logo ou foto de avatar para substituir quando quiser; ao remover a enviada,
+              o topo volta para a logo oficial. Prefira uma imagem quadrada (JPG, PNG ou WEBP).
             </p>
             <div className="mt-3 flex flex-wrap items-center gap-4">
               <StoreAvatar settings={form} className="h-20 w-20 shrink-0 text-3xl" />
               <div className="min-w-0 flex-1">
                 <label className="block text-sm font-semibold">
-                  {form.logoUrl ? "Trocar a logo" : "Enviar a logo"}
+                  {form.logoUrl ? "Trocar a logo" : "Enviar outra logo"}
                   <input aria-label="Enviar logo da loja" type="file" accept="image/jpeg,image/png,image/webp" className={field}
                     disabled={uploadLogo.isPending}
                     onChange={(e: ChangeEvent<HTMLInputElement>) => {
@@ -3707,7 +3699,7 @@ function Admin({ settings, items, isOwner, onBack, onLogout }: { settings: Setti
                 {form.logoUrl && (
                   <button type="button" disabled={removeLogo.isPending} onClick={() => removeLogo.mutate()}
                     className="mt-2 rounded-full border border-[var(--border)] px-4 py-2 text-sm font-bold text-[var(--accent)]">
-                    {removeLogo.isPending ? "Removendo…" : "Remover logo"}
+                    {removeLogo.isPending ? "Removendo…" : "Remover logo enviada"}
                   </button>
                 )}
               </div>
