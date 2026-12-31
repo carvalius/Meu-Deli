@@ -1,5 +1,5 @@
 import { defineAction, z, type ActionsModule, type Ctx } from "@hatch/space-sdk";
-import { asc, desc, eq, inArray } from "drizzle-orm";
+import { asc, desc, eq, inArray, sql } from "drizzle-orm";
 import * as schema from "./schema";
 
 const itemShape = z.object({
@@ -46,6 +46,18 @@ const settingsShape = z.object({
   bannerPriceCents: z.number(),
   bannerWhatsapp: z.string(),
   bannerImageUrl: z.string(),
+  promoBannerEnabled: z.boolean(),
+  promoBannerTitle: z.string(),
+  promoBannerText: z.string(),
+  promoBannerImageUrl: z.string(),
+  sponsorEnabled: z.boolean(),
+  sponsorName: z.string(),
+  sponsorText: z.string(),
+  sponsorImageUrl: z.string(),
+  sponsorLinkKind: z.enum(["whatsapp", "instagram"]),
+  sponsorLink: z.string(),
+  sponsorClicks: z.number(),
+  sponsorLastClickAt: z.number().nullable(),
 });
 
 const paymentMethodShape = z.enum(["pix", "credito_maquininha", "debito_maquininha", "dinheiro"]);
@@ -312,6 +324,18 @@ const seedSettings = {
   bannerPriceCents: 6490,
   bannerWhatsapp: "",
   bannerImageUrl: "",
+  promoBannerEnabled: 1,
+  promoBannerTitle: "",
+  promoBannerText: "",
+  promoBannerImageUrl: "",
+  sponsorEnabled: 0,
+  sponsorName: "",
+  sponsorText: "",
+  sponsorImageUrl: "",
+  sponsorLinkKind: "whatsapp" as const,
+  sponsorLink: "",
+  sponsorClicks: 0,
+  sponsorLastClickAt: null,
 };
 
 export const Actions = {
@@ -352,6 +376,19 @@ export const Actions = {
               bannerPriceCents: s.bannerPriceCents,
               bannerWhatsapp: s.bannerWhatsapp,
               bannerImageUrl: s.bannerImageUrl,
+              promoBannerEnabled: s.promoBannerEnabled === 1,
+              promoBannerTitle: s.promoBannerTitle,
+              promoBannerText: s.promoBannerText,
+              promoBannerImageUrl: s.promoBannerImageUrl,
+              sponsorEnabled: s.sponsorEnabled === 1,
+              sponsorName: s.sponsorName,
+              sponsorText: s.sponsorText,
+              sponsorImageUrl: s.sponsorImageUrl,
+              sponsorLinkKind: s.sponsorLinkKind,
+              sponsorLink: s.sponsorLink,
+              // Cliques do patrocinador são dado comercial da loja: só o dono vê.
+              sponsorClicks: isOwner ? s.sponsorClicks : 0,
+              sponsorLastClickAt: isOwner ? s.sponsorLastClickAt : null,
             }
           : null,
         // Rodízio é só presencial (banner de reserva): nunca volta como
@@ -429,7 +466,7 @@ export const Actions = {
 
   saveSettings: defineAction({
     description: "Atualiza os textos e contatos da loja (área do lojista).",
-    request: settingsShape.omit({ hasPix: true, deliveryConfigIsExample: true }).extend({
+    request: settingsShape.omit({ hasPix: true, deliveryConfigIsExample: true, sponsorClicks: true, sponsorLastClickAt: true }).extend({
       name: z.string().trim().min(1).max(80),
       tagline: z.string().trim().max(120),
       announcement: z.string().trim().max(200),
@@ -456,15 +493,27 @@ export const Actions = {
       bannerPriceCents: z.number().int().min(0).max(1000000),
       bannerWhatsapp: z.string().trim().max(20),
       bannerImageUrl: z.string().trim().max(600),
+      promoBannerEnabled: z.boolean(),
+      promoBannerTitle: z.string().trim().max(80),
+      promoBannerText: z.string().trim().max(400),
+      promoBannerImageUrl: z.string().trim().max(600),
+      sponsorEnabled: z.boolean(),
+      sponsorName: z.string().trim().max(80),
+      sponsorText: z.string().trim().max(300),
+      sponsorImageUrl: z.string().trim().max(600),
+      sponsorLinkKind: z.enum(["whatsapp", "instagram"]),
+      sponsorLink: z.string().trim().max(200),
     }),
     response: z.object({ ok: z.boolean() }),
     async handler(ctx, args) {
       requireOwner(ctx);
       const db = ctx.db<typeof schema>();
-      const { deliveryMaxKm, bannerEnabled, ...rest } = args;
+      const { deliveryMaxKm, bannerEnabled, promoBannerEnabled, sponsorEnabled, ...rest } = args;
       const values = {
         ...rest,
         bannerEnabled: bannerEnabled ? 1 : 0,
+        promoBannerEnabled: promoBannerEnabled ? 1 : 0,
+        sponsorEnabled: sponsorEnabled ? 1 : 0,
         bannerWhatsapp: args.bannerWhatsapp.replace(/\D/g, ""),
         whatsapp: args.whatsapp.replace(/\D/g, ""),
         notificationWhatsapp: args.notificationWhatsapp.replace(/\D/g, ""),
@@ -748,6 +797,44 @@ export const Actions = {
       await db.update(schema.orders)
         .set({ status: args.status, updatedAt: Date.now() })
         .where(eq(schema.orders.id, args.orderId));
+      ctx.invalidateQueries();
+      return { ok: true };
+    },
+  }),
+
+  trackSponsorClick: defineAction({
+    description: "Conta um clique no banner do patrocinador local do catálogo (o total aparece só no Admin).",
+    request: z.object({}),
+    response: z.object({ ok: z.boolean() }),
+    async handler(ctx) {
+      const db = ctx.db<typeof schema>();
+      const [s] = await db.select().from(schema.settings).limit(1);
+      // Só conta se há patrocinador ativo e cadastrado — clique em banner
+      // desligado ou sem patrocinador não infla a contagem.
+      if (!s || s.sponsorEnabled !== 1 || !s.sponsorName.trim() || !s.sponsorLink.trim()) {
+        return { ok: false };
+      }
+      await db.update(schema.settings)
+        .set({
+          sponsorClicks: sql`${schema.settings.sponsorClicks} + 1`,
+          sponsorLastClickAt: Date.now(),
+        })
+        .where(eq(schema.settings.id, 1));
+      ctx.invalidateQueries();
+      return { ok: true };
+    },
+  }),
+
+  resetSponsorClicks: defineAction({
+    description: "Zera a contagem de cliques do banner do patrocinador (área do lojista).",
+    request: z.object({}),
+    response: z.object({ ok: z.boolean() }),
+    async handler(ctx) {
+      requireOwner(ctx);
+      const db = ctx.db<typeof schema>();
+      await db.update(schema.settings)
+        .set({ sponsorClicks: 0, sponsorLastClickAt: null })
+        .where(eq(schema.settings.id, 1));
       ctx.invalidateQueries();
       return { ok: true };
     },

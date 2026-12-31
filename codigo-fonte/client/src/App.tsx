@@ -122,7 +122,7 @@ type IconName =
   | "mapPin" | "clock" | "bag" | "bike" | "store" | "card" | "banknote" | "pix"
   | "volume" | "bell" | "chefHat" | "receiptCheck" | "package" | "home"
   | "dashboard" | "utensils" | "sliders" | "shield" | "refresh" | "wallet"
-  | "chart" | "ticket" | "clipboard" | "user" | "logOut" | "pencil" | "trash";
+  | "chart" | "ticket" | "clipboard" | "user" | "logOut" | "pencil" | "trash" | "megaphone";
 
 const ICON_PATHS: Record<IconName, ReactNode> = {
   check: <path d="M4 12.5l5 5L20 6.5" />,
@@ -159,6 +159,7 @@ const ICON_PATHS: Record<IconName, ReactNode> = {
   logOut: (<><path d="M9 21H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3" /><path d="M16 17l5-5-5-5M21 12H9" /></>),
   pencil: (<><path d="M16.5 4.5l3 3L8 19l-4 1 1-4L16.5 4.5z" /><path d="M14.5 6.5l3 3" /></>),
   trash: (<><path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v5M14 11v5" /></>),
+  megaphone: (<><path d="M3 10.5v3h3l11 5v-13l-11 5H3z" /><path d="M7 14.2V19a1.6 1.6 0 0 0 3.2 0v-3.4" /></>),
 };
 
 function FlatIcon({ name, className = "h-5 w-5" }: { name: IconName; className?: string }) {
@@ -1224,7 +1225,9 @@ export function App() {
                 ))}
               </div>
             </section>
-            <RodizioBanner settings={settings} />
+            <BannerCarousel settings={settings} items={items}
+              onAddItem={(item) => setQty(item.id, (cart[item.id] ?? 0) + 1)}
+              onSeeCategory={(cat) => { setCategory(cat); scrollToItems(); }} />
             <InfoStrip settings={settings} />
 
             <div ref={itemsRef} className="scroll-mt-36">
@@ -1520,55 +1523,273 @@ function rodizioReserveLink(settings: Settings): string {
   return waLink(phone, message);
 }
 
-/** Banner chamativo do rodízio: informativo e clicável para reservar no
-    WhatsApp da loja. NÃO é item do cardápio — não entra no carrinho nem
-    no pedido online; o rodízio é vendido só presencialmente, no local.
-    Título, texto, preço, WhatsApp e imagem são editáveis no Admin. */
-function RodizioBanner({ settings }: { settings: Settings }) {
-  if (!settings.bannerEnabled) return null;
-  const phone = settings.bannerWhatsapp || settings.whatsapp;
+/** Item da promoção do dia para o banner: o marcado com o selo/nome
+    "Promoção do dia"; sem ele, o primeiro item disponível de Promoções. */
+function promoBannerItem(items: Item[]): Item | undefined {
+  const available = items.filter((i) => i.available);
+  return (
+    available.find((i) => norm(i.badge).includes("promocao do dia") || norm(i.name).includes("promocao do dia")) ??
+    available.find((i) => norm(i.category) === "promocoes")
+  );
+}
+
+/** Link do patrocinador: WhatsApp (número com DDD ou link) ou Instagram (@ ou link). */
+function sponsorHref(settings: Settings): string {
+  const link = settings.sponsorLink.trim();
+  if (!link) return "";
+  if (settings.sponsorLinkKind === "instagram") {
+    return socialHref(link, "https://www.instagram.com/");
+  }
+  if (/^https?:\/\//i.test(link)) return link;
+  const digits = link.replace(/\D/g, "");
+  if (digits.length < 10) return "";
+  return waLink(digits, `Olá, ${settings.sponsorName}! Vi seu anúncio no catálogo da ${settings.name} e quero saber mais.`);
+}
+
+const bannerCardClass =
+  "flex h-full w-full flex-col overflow-hidden rounded-3xl border-2 border-[var(--accent)] bg-[var(--surface)] shadow-[0_18px_36px_-20px_rgba(194,24,79,0.55)]";
+const bannerImgClass = "h-44 w-full object-cover sm:h-60";
+const bannerBadgeClass =
+  "absolute left-3.5 top-3.5 rounded-full bg-[var(--accent)] px-3.5 py-1.5 text-[13px] font-extrabold uppercase tracking-wide text-white";
+
+/** Banner do rodízio: informativo e clicável para reservar no WhatsApp da
+    loja. NÃO é item do cardápio — não entra no carrinho nem no pedido
+    online; o rodízio é vendido só presencialmente, no local. */
+function RodizioSlide({ settings }: { settings: Settings }) {
+  return (
+    <a href={rodizioReserveLink(settings)} target="_blank" rel="noreferrer"
+      aria-label={`${settings.bannerTitle || "Rodízio presencial"}${settings.bannerPriceCents > 0 ? `, ${brl(settings.bannerPriceCents)} completo com refrigerante e água` : ""}. Somente no local — toque para reservar pelo WhatsApp da loja`}
+      className={`group ${bannerCardClass}`}>
+      <span className="relative block shrink-0">
+        <img src={settings.bannerImageUrl || bannerRodizioImg}
+          alt="Várias pizzas sendo servidas na mesa do rodízio"
+          className={bannerImgClass} loading="lazy" />
+        <span className={bannerBadgeClass}>Somente presencial</span>
+        {settings.bannerPriceCents > 0 && (
+          <span className="absolute bottom-3.5 right-3.5 rounded-2xl bg-white px-4 py-2 text-right shadow-lg">
+            <span className="block text-[11px] font-extrabold uppercase tracking-wide text-[var(--dim)]">Rodízio completo</span>
+            <span className="block font-[family-name:var(--font-display)] text-2xl font-black leading-none text-[var(--accent)]">
+              {brl(settings.bannerPriceCents)}
+            </span>
+          </span>
+        )}
+      </span>
+      <span className="flex flex-1 flex-col p-5 sm:p-6">
+        <span className="block font-[family-name:var(--font-display)] text-[26px] font-extrabold leading-tight tracking-tight sm:text-3xl">
+          {settings.bannerTitle || "Rodízio presencial"}
+        </span>
+        {settings.bannerText && (
+          <span className="mt-1.5 block max-w-2xl leading-relaxed text-[var(--dim)]">{settings.bannerText}</span>
+        )}
+        <span className="mt-3 flex flex-wrap gap-1.5">
+          <span className="rounded-full bg-[var(--accent-soft)] px-3 py-1 text-[13px] font-extrabold text-[var(--accent)]">
+            Só no local — não entra no pedido online
+          </span>
+          <span className="rounded-full bg-[var(--accent-soft)] px-3 py-1 text-[13px] font-extrabold text-[var(--accent)]">
+            Refrigerante e água inclusos
+          </span>
+        </span>
+        <span className="mt-auto pt-4">
+          <span className="inline-flex min-h-12 items-center gap-2.5 rounded-full bg-[#128c4b] px-6 py-3 font-extrabold text-white transition-transform group-hover:scale-[1.02]">
+            <SocialIcon network="whatsapp" />
+            Reservar pelo WhatsApp
+          </span>
+        </span>
+      </span>
+    </a>
+  );
+}
+
+/** Banner da promoção do dia da loja: usa o item da promoção do cardápio
+    (preço e foto dele, salvo imagem/texto próprios no Admin) e adiciona
+    direto ao pedido. */
+function PromoSlide({ settings, item, onAddItem, onSeeCategory }: {
+  settings: Settings;
+  item: Item;
+  onAddItem: (item: Item) => void;
+  onSeeCategory: (category: string) => void;
+}) {
+  const [added, setAdded] = useState(false);
+  const price = priceOf(item);
+  const title = settings.promoBannerTitle || displayName(item.name);
+  const text = settings.promoBannerText || displayDescription(item.description);
+  const img = settings.promoBannerImageUrl || itemImage(item) || promoDiaImg;
+  return (
+    <article aria-label={`Promoção do dia: ${title}`} className={bannerCardClass}>
+      <span className="relative block shrink-0">
+        <img src={img} alt={`Foto de ${displayName(item.name)}`} className={bannerImgClass} loading="lazy" />
+        <span className={bannerBadgeClass}>Promoção do dia</span>
+        {price > 0 && (
+          <span className="absolute bottom-3.5 right-3.5 rounded-2xl bg-white px-4 py-2 text-right shadow-lg">
+            <span className="block text-[11px] font-extrabold uppercase tracking-wide text-[var(--dim)]">Hoje por</span>
+            <span className="block font-[family-name:var(--font-display)] text-2xl font-black leading-none text-[var(--accent)]">
+              {brl(price)}
+            </span>
+          </span>
+        )}
+      </span>
+      <span className="flex flex-1 flex-col p-5 sm:p-6">
+        <span className="block font-[family-name:var(--font-display)] text-[26px] font-extrabold leading-tight tracking-tight sm:text-3xl">
+          {title}
+        </span>
+        {text && <span className="mt-1.5 block max-w-2xl leading-relaxed text-[var(--dim)]">{text}</span>}
+        <span className="mt-auto flex flex-wrap gap-2.5 pt-4">
+          <button type="button"
+            aria-label={`Adicionar ${displayName(item.name)} ao pedido`}
+            onClick={() => {
+              onAddItem(item);
+              setAdded(true);
+              window.setTimeout(() => setAdded(false), 1600);
+            }}
+            className={`inline-flex min-h-12 items-center gap-2.5 rounded-full px-6 py-3 font-extrabold text-white ${added ? "bg-[var(--green)]" : "bg-[var(--accent)]"}`}>
+            <FlatIcon name={added ? "check" : "bag"} className="h-5 w-5" />
+            {added ? "Adicionado ao pedido" : "Pedir a promoção"}
+          </button>
+          <button type="button" onClick={() => onSeeCategory(item.category)}
+            aria-label="Ver todas as promoções no cardápio"
+            className="inline-flex min-h-12 items-center gap-2 rounded-full border-2 border-[var(--accent)] px-6 py-3 font-extrabold text-[var(--accent)]">
+            Ver promoções
+          </button>
+        </span>
+      </span>
+    </article>
+  );
+}
+
+/** Banner do patrocinador local: UM espaço só, identificado como
+    Publicidade, clicável para o WhatsApp/Instagram dele. Cada clique é
+    contado (total visível só no Admin). Sem patrocinador cadastrado e
+    ligado, este banner simplesmente não existe no catálogo. */
+function SponsorSlide({ settings }: { settings: Settings }) {
+  const href = sponsorHref(settings);
+  const isWhats = settings.sponsorLinkKind === "whatsapp";
+  return (
+    <a href={href} target="_blank" rel="noreferrer sponsored"
+      aria-label={`Publicidade: ${settings.sponsorName}. Toque para ${isWhats ? "falar no WhatsApp" : "ver no Instagram"} do patrocinador`}
+      onClick={() => { void api.trackSponsorClick({}).catch(() => undefined); }}
+      className={`group ${bannerCardClass}`}>
+      <span className="relative block shrink-0">
+        {settings.sponsorImageUrl ? (
+          <img src={settings.sponsorImageUrl} alt={`Foto de ${settings.sponsorName}`}
+            className={bannerImgClass} loading="lazy" />
+        ) : (
+          <span aria-hidden className="grid h-44 w-full place-items-center bg-[var(--accent-soft)] sm:h-60">
+            <span className="grid h-24 w-24 place-items-center rounded-full bg-white font-[family-name:var(--font-display)] text-5xl font-black text-[var(--accent)]">
+              {settings.sponsorName.trim().charAt(0).toUpperCase() || "P"}
+            </span>
+          </span>
+        )}
+        <span className="absolute left-3.5 top-3.5 inline-flex items-center gap-1.5 rounded-full bg-[#232126] px-3.5 py-1.5 text-[13px] font-extrabold uppercase tracking-wide text-white">
+          <FlatIcon name="megaphone" className="h-4 w-4" /> Publicidade
+        </span>
+      </span>
+      <span className="flex flex-1 flex-col p-5 sm:p-6">
+        <span className="block text-[13px] font-extrabold uppercase tracking-wide text-[var(--dim)]">
+          Patrocinador local
+        </span>
+        <span className="mt-0.5 block font-[family-name:var(--font-display)] text-[26px] font-extrabold leading-tight tracking-tight sm:text-3xl">
+          {settings.sponsorName}
+        </span>
+        {settings.sponsorText && (
+          <span className="mt-1.5 block max-w-2xl leading-relaxed text-[var(--dim)]">{settings.sponsorText}</span>
+        )}
+        <span className="mt-auto pt-4">
+          <span className={`inline-flex min-h-12 items-center gap-2.5 rounded-full px-6 py-3 font-extrabold text-white transition-transform group-hover:scale-[1.02] ${isWhats ? "bg-[#128c4b]" : "bg-[var(--accent)]"}`}>
+            <SocialIcon network={isWhats ? "whatsapp" : "instagram"} />
+            {isWhats ? "Falar no WhatsApp" : "Ver no Instagram"}
+          </span>
+        </span>
+      </span>
+    </a>
+  );
+}
+
+/** Carrossel de banners no topo do catálogo: rodízio presencial, promoção
+    do dia e patrocinador local — cada um ligável/desligável no Admin.
+    Navegação por toque/arrastar (scroll com encaixe), indicadores e setas;
+    sem autoplay, para não distrair do pedido. Banner desligado ou sem
+    cadastro não aparece; com um banner só, ele aparece sozinho. */
+function BannerCarousel({ settings, items, onAddItem, onSeeCategory }: {
+  settings: Settings;
+  items: Item[];
+  onAddItem: (item: Item) => void;
+  onSeeCategory: (category: string) => void;
+}) {
+  const promoItem = settings.promoBannerEnabled ? promoBannerItem(items) : undefined;
+  const slides: { key: string; label: string; node: ReactNode }[] = [];
+  if (settings.bannerEnabled) {
+    slides.push({ key: "rodizio", label: settings.bannerTitle || "Rodízio presencial", node: <RodizioSlide settings={settings} /> });
+  }
+  if (promoItem) {
+    slides.push({
+      key: "promocao",
+      label: "Promoção do dia",
+      node: <PromoSlide settings={settings} item={promoItem} onAddItem={onAddItem} onSeeCategory={onSeeCategory} />,
+    });
+  }
+  if (settings.sponsorEnabled && settings.sponsorName.trim() && sponsorHref(settings)) {
+    slides.push({ key: "patrocinador", label: `Publicidade: ${settings.sponsorName}`, node: <SponsorSlide settings={settings} /> });
+  }
+
+  const trackRef = useRef<HTMLDivElement>(null);
+  const [index, setIndex] = useState(0);
+  const count = slides.length;
+  const active = Math.min(index, Math.max(count - 1, 0));
+
+  if (count === 0) return null;
+
+  const goTo = (i: number) => {
+    const el = trackRef.current;
+    if (!el) return;
+    const target = Math.max(0, Math.min(i, count - 1));
+    el.scrollTo({ left: target * (el.clientWidth + 12), behavior: "smooth" });
+    setIndex(target);
+  };
+  const onScroll = () => {
+    const el = trackRef.current;
+    if (!el || el.clientWidth === 0) return;
+    const i = Math.round(el.scrollLeft / (el.clientWidth + 12));
+    if (i !== index && i >= 0 && i < count) setIndex(i);
+  };
+
   return (
     <Reveal className="pt-5">
-      <a href={rodizioReserveLink(settings)} target="_blank" rel="noreferrer"
-        aria-label={`${settings.bannerTitle || "Rodízio presencial"}${settings.bannerPriceCents > 0 ? `, ${brl(settings.bannerPriceCents)} completo com refrigerante e água` : ""}. Somente no local — toque para reservar pelo WhatsApp da loja${phone ? ` (${formatPhone(phone)})` : ""}`}
-        className="group block overflow-hidden rounded-3xl border-2 border-[var(--accent)] bg-[var(--surface)] shadow-[0_18px_36px_-20px_rgba(194,24,79,0.55)]">
-        <span className="relative block">
-          <img src={settings.bannerImageUrl || bannerRodizioImg}
-            alt="Várias pizzas sendo servidas na mesa do rodízio"
-            className="h-52 w-full object-cover sm:h-72" loading="lazy" />
-          <span className="absolute left-3.5 top-3.5 rounded-full bg-[var(--accent)] px-3.5 py-1.5 text-[13px] font-extrabold uppercase tracking-wide text-white">
-            Somente presencial
-          </span>
-          {settings.bannerPriceCents > 0 && (
-            <span className="absolute bottom-3.5 right-3.5 rounded-2xl bg-white px-4 py-2 text-right shadow-lg">
-              <span className="block text-[11px] font-extrabold uppercase tracking-wide text-[var(--dim)]">Rodízio completo</span>
-              <span className="block font-[family-name:var(--font-display)] text-2xl font-black leading-none text-[var(--accent)]">
-                {brl(settings.bannerPriceCents)}
-              </span>
-            </span>
-          )}
-        </span>
-        <span className="block p-5 sm:p-6">
-          <span className="block font-[family-name:var(--font-display)] text-[26px] font-extrabold leading-tight tracking-tight sm:text-3xl">
-            {settings.bannerTitle || "Rodízio presencial"}
-          </span>
-          {settings.bannerText && (
-            <span className="mt-1.5 block max-w-2xl leading-relaxed text-[var(--dim)]">{settings.bannerText}</span>
-          )}
-          <span className="mt-3 flex flex-wrap gap-1.5">
-            <span className="rounded-full bg-[var(--accent-soft)] px-3 py-1 text-[13px] font-extrabold text-[var(--accent)]">
-              Só no local — não entra no pedido online
-            </span>
-            <span className="rounded-full bg-[var(--accent-soft)] px-3 py-1 text-[13px] font-extrabold text-[var(--accent)]">
-              Refrigerante e água inclusos
-            </span>
-          </span>
-          <span className="mt-4 inline-flex min-h-12 items-center gap-2.5 rounded-full bg-[#128c4b] px-6 py-3 font-extrabold text-white transition-transform group-hover:scale-[1.02]">
-            <SocialIcon network="whatsapp" />
-            Reservar pelo WhatsApp{phone ? ` · ${formatPhone(phone)}` : ""}
-          </span>
-        </span>
-      </a>
+      <section aria-label="Destaques da loja" aria-roledescription="carrossel">
+        <div ref={trackRef} onScroll={onScroll}
+          className="flex snap-x snap-mandatory items-stretch gap-3 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {slides.map((s, i) => (
+            <div key={s.key} role="group" aria-roledescription="banner"
+              aria-label={`${i + 1} de ${count}: ${s.label}`}
+              className="flex w-full shrink-0 snap-center">
+              {s.node}
+            </div>
+          ))}
+        </div>
+        {count > 1 && (
+          <div className="mt-3 flex items-center justify-center gap-3">
+            <button type="button" aria-label="Banner anterior" disabled={active === 0}
+              onClick={() => goTo(active - 1)}
+              className="grid h-11 w-11 place-items-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--accent)] disabled:opacity-35">
+              <span aria-hidden className="rotate-180"><FlatIcon name="arrowRight" className="h-5 w-5" /></span>
+            </button>
+            <div className="flex items-center gap-1" role="group" aria-label="Ir para o banner">
+              {slides.map((s, i) => (
+                <button key={s.key} type="button" onClick={() => goTo(i)}
+                  aria-label={`Ver banner: ${s.label}`} aria-current={i === active ? "true" : undefined}
+                  className="grid h-11 min-w-8 place-items-center px-1">
+                  <span aria-hidden
+                    className={`block h-2.5 rounded-full transition-all ${i === active ? "w-8 bg-[var(--accent)]" : "w-2.5 bg-[#e3cdd7]"}`} />
+                </button>
+              ))}
+            </div>
+            <button type="button" aria-label="Próximo banner" disabled={active === count - 1}
+              onClick={() => goTo(active + 1)}
+              className="grid h-11 w-11 place-items-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--accent)] disabled:opacity-35">
+              <FlatIcon name="arrowRight" className="h-5 w-5" />
+            </button>
+          </div>
+        )}
+      </section>
     </Reveal>
   );
 }
@@ -3140,7 +3361,7 @@ function Admin({ settings, items, isOwner, onBack, onLogout }: { settings: Setti
   });
   const saveSettings = useMutation({
     mutationFn: () => {
-      const { hasPix: _hasPix, deliveryConfigIsExample: _isExample, ...rest } = form;
+      const { hasPix: _hasPix, deliveryConfigIsExample: _isExample, sponsorClicks: _clicks, sponsorLastClickAt: _lastClick, ...rest } = form;
       return api.saveSettings({
         ...rest,
         deliveryFeeCents: toCents(deliveryFee),
@@ -3197,10 +3418,43 @@ function Admin({ settings, items, isOwner, onBack, onLogout }: { settings: Setti
     },
     onError: (e) => setNotice(e.message),
   });
+  const uploadPromoBanner = useMutation({
+    mutationFn: async (file: File) => {
+      const { dataBase64, mimeType } = await fileToBase64(file);
+      return api.uploadImage({ dataBase64, mimeType });
+    },
+    onSuccess: ({ url }) => {
+      setForm((f) => ({ ...f, promoBannerImageUrl: url }));
+      setNotice("Imagem da promoção enviada. Toque em Salvar alterações para ela aparecer no catálogo.");
+    },
+    onError: (e) => setNotice(e.message),
+  });
+  const uploadSponsor = useMutation({
+    mutationFn: async (file: File) => {
+      const { dataBase64, mimeType } = await fileToBase64(file);
+      return api.uploadImage({ dataBase64, mimeType });
+    },
+    onSuccess: ({ url }) => {
+      setForm((f) => ({ ...f, sponsorImageUrl: url }));
+      setNotice("Imagem do patrocinador enviada. Toque em Salvar alterações para ela aparecer no catálogo.");
+    },
+    onError: (e) => setNotice(e.message),
+  });
+  const [confirmResetClicks, setConfirmResetClicks] = useState(false);
+  const resetClicks = useMutation({
+    mutationFn: () => api.resetSponsorClicks({}),
+    onSuccess: () => {
+      setConfirmResetClicks(false);
+      setNotice("Contagem de cliques do patrocinador zerada.");
+    },
+    onError: (e) => setNotice(e.message),
+    onSettled: invalidate,
+  });
 
   const visible = items.filter((i) => !adminSearch || norm(i.name).includes(norm(adminSearch)));
   const field = "mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-3 font-normal outline-none placeholder:text-[#8a838d] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/25";
 
+  const promoItemAdmin = promoBannerItem(items);
   const tabs = ([["pedidos", "dashboard", "Pedidos e vendas"], ["cardapio", "utensils", "Cardápio"], ["loja", "store", "Loja e pagamentos"]] as const);
   return (
     <div className="mx-auto w-full max-w-6xl px-4 pb-16 sm:px-6">
@@ -3568,8 +3822,8 @@ function Admin({ settings, items, isOwner, onBack, onLogout }: { settings: Setti
             <h3 className="font-[family-name:var(--font-display)] text-lg font-bold">Banner do rodízio presencial</h3>
             <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">
               O rodízio <strong className="text-[var(--text)]">não é vendido pelo sistema</strong> — é só para quem
-              chega no local. Por isso ele não fica no cardápio nem entra no carrinho: aparece como um banner
-              chamativo no catálogo, clicável para o cliente reservar pelo WhatsApp da loja.
+              chega no local. Por isso ele não fica no cardápio nem entra no carrinho: aparece como o primeiro
+              banner do carrossel no topo do catálogo, clicável para o cliente reservar pelo WhatsApp da loja.
               Desligue o banner se a sua loja não tiver rodízio.
             </p>
             <label className="mt-3 flex items-center gap-2.5 text-sm font-bold">
@@ -3622,6 +3876,185 @@ function Admin({ settings, items, isOwner, onBack, onLogout }: { settings: Setti
                   <p className="mt-2 text-xs text-[var(--dim)]">
                     Sem imagem própria, o banner usa a foto padrão do sistema (várias pizzas sendo servidas na mesa).
                     Prefira uma imagem larga, horizontal.
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+          <div className="rounded-2xl border border-[var(--accent)]/40 bg-[var(--bg)] p-4 sm:col-span-2">
+            <h3 className="font-[family-name:var(--font-display)] text-lg font-bold">Banner da promoção do dia</h3>
+            <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">
+              Segundo banner do carrossel no topo do catálogo. Ele usa o item da promoção do dia do cardápio
+              {promoItemAdmin
+                ? <> (hoje: <strong className="text-[var(--text)]">{displayName(promoItemAdmin?.name ?? "")}</strong>
+                    {priceOf(promoItemAdmin) > 0 && <> por {brl(priceOf(promoItemAdmin))}</>})</>
+                : <> — <strong className="text-[var(--accent)]">nenhum item de promoção disponível hoje, então o banner não aparece</strong></>}
+              : o cliente toca em “Pedir a promoção” e o item entra direto no pedido. Título, texto e imagem
+              próprios são opcionais; vazios, valem o nome, a descrição e a foto do item.
+            </p>
+            <label className="mt-3 flex items-center gap-2.5 text-sm font-bold">
+              <input type="checkbox" aria-label="Mostrar o banner da promoção do dia no catálogo" checked={form.promoBannerEnabled}
+                onChange={(e) => setForm({ ...form, promoBannerEnabled: e.target.checked })}
+                className="h-5 w-5 accent-[#c2184f]" />
+              Mostrar o banner da promoção do dia no catálogo
+            </label>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <label className="text-sm font-semibold">Título do banner (opcional)
+                <input aria-label="Título do banner da promoção do dia" {...FIELDS.saveSettings.promoBannerTitle}
+                  value={form.promoBannerTitle} onChange={(e) => setForm({ ...form, promoBannerTitle: e.target.value })}
+                  className={field} placeholder={promoItemAdmin ? displayName(promoItemAdmin?.name ?? "") : "Ex.: Promoção do dia"} /></label>
+              <label className="text-sm font-semibold">Texto do banner (opcional)
+                <input aria-label="Texto do banner da promoção do dia" {...FIELDS.saveSettings.promoBannerText}
+                  value={form.promoBannerText} onChange={(e) => setForm({ ...form, promoBannerText: e.target.value })}
+                  className={field} placeholder="Vazio = descrição do item da promoção" /></label>
+            </div>
+            <div className="mt-4 flex flex-wrap items-center gap-4">
+              <img src={form.promoBannerImageUrl || (promoItemAdmin ? itemImage(promoItemAdmin) : undefined) || promoDiaImg}
+                alt="Prévia da imagem do banner da promoção do dia"
+                className="h-24 w-40 shrink-0 rounded-2xl object-cover" />
+              <div className="min-w-0 flex-1">
+                <label className="block text-sm font-semibold">
+                  {form.promoBannerImageUrl ? "Trocar a imagem da promoção" : "Enviar imagem própria da promoção (opcional)"}
+                  <input aria-label="Enviar imagem do banner da promoção do dia" type="file"
+                    accept="image/jpeg,image/png,image/webp" className={field}
+                    disabled={uploadPromoBanner.isPending}
+                    onChange={(e: ChangeEvent<HTMLInputElement>) => {
+                      const f = e.target.files?.[0];
+                      if (f) uploadPromoBanner.mutate(f);
+                      e.target.value = "";
+                    }} />
+                </label>
+                {uploadPromoBanner.isPending && <p className="mt-2 text-sm font-semibold text-[var(--dim)]">Enviando imagem…</p>}
+                {form.promoBannerImageUrl ? (
+                  <button type="button" onClick={() => setForm({ ...form, promoBannerImageUrl: "" })}
+                    className="mt-2 rounded-full border border-[var(--border)] px-4 py-2 text-sm font-bold text-[var(--accent)]">
+                    Voltar à foto do item
+                  </button>
+                ) : (
+                  <p className="mt-2 text-xs text-[var(--dim)]">
+                    Sem imagem própria, o banner usa a foto do item da promoção do dia. Prefira uma imagem larga, horizontal.
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+          <div className="rounded-2xl border border-[var(--accent)]/40 bg-[var(--bg)] p-4 sm:col-span-2">
+            <h3 className="flex items-center gap-2 font-[family-name:var(--font-display)] text-lg font-bold">
+              <span aria-hidden className="grid h-8 w-8 place-items-center rounded-full bg-[var(--accent-soft)] text-[var(--accent)]">
+                <FlatIcon name="megaphone" className="h-[18px] w-[18px]" />
+              </span>
+              Patrocinador local
+            </h3>
+            <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">
+              Um espaço só no carrossel do catálogo, identificado como <strong className="text-[var(--text)]">Publicidade</strong>,
+              para um comércio vizinho que não concorre com a sua loja — farmácia, pet shop, academia, salão do bairro.
+              Você aprova quem entra, pode desligar quando quiser e o banner leva para o WhatsApp ou o Instagram do
+              patrocinador. <strong className="text-[var(--text)]">Sem patrocinador cadastrado e ligado, nada aparece
+              para o cliente</strong> — nenhum “anuncie aqui” no catálogo.
+            </p>
+            <div className="mt-3 flex flex-wrap items-center gap-4 rounded-2xl bg-[var(--accent-soft)] p-4">
+              <div>
+                <p className="font-[family-name:var(--font-display)] text-4xl font-black leading-none text-[var(--accent)]">
+                  {settings.sponsorClicks}
+                </p>
+                <p className="mt-1 text-[13px] font-extrabold uppercase tracking-wide text-[var(--accent-deep)]">
+                  {settings.sponsorClicks === 1 ? "clique no banner" : "cliques no banner"}
+                </p>
+                <p className="mt-0.5 text-xs font-semibold text-[var(--accent-deep)]">
+                  {settings.sponsorLastClickAt
+                    ? `Último clique em ${new Date(settings.sponsorLastClickAt).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })}`
+                    : "Nenhum clique ainda — mostre este número ao patrocinador para provar o valor do espaço."}
+                </p>
+              </div>
+              <div className="ml-auto">
+                {confirmResetClicks ? (
+                  <span className="flex flex-wrap items-center gap-1.5">
+                    <button type="button" disabled={resetClicks.isPending} onClick={() => resetClicks.mutate()}
+                      aria-label="Confirmar zerar a contagem de cliques do patrocinador"
+                      className="min-h-11 rounded-full bg-[var(--accent)] px-4 py-2 text-sm font-bold text-[var(--on-accent)]">
+                      {resetClicks.isPending ? "Zerando…" : "Zerar mesmo"}
+                    </button>
+                    <button type="button" onClick={() => setConfirmResetClicks(false)}
+                      className="min-h-11 rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-sm font-semibold">Voltar</button>
+                  </span>
+                ) : (
+                  <button type="button" onClick={() => setConfirmResetClicks(true)}
+                    aria-label="Zerar a contagem de cliques do patrocinador"
+                    className="min-h-11 rounded-full border border-[var(--accent)]/50 bg-[var(--surface)] px-4 py-2 text-sm font-bold text-[var(--accent)]">
+                    Zerar contagem
+                  </button>
+                )}
+              </div>
+            </div>
+            <label className="mt-3 flex items-center gap-2.5 text-sm font-bold">
+              <input type="checkbox" aria-label="Mostrar o banner do patrocinador no catálogo" checked={form.sponsorEnabled}
+                onChange={(e) => setForm({ ...form, sponsorEnabled: e.target.checked })}
+                className="h-5 w-5 accent-[#c2184f]" />
+              Mostrar o banner do patrocinador no catálogo
+            </label>
+            {form.sponsorEnabled && (!form.sponsorName.trim() || !form.sponsorLink.trim()) && (
+              <p role="status" className="mt-2 rounded-xl bg-[#fef3c7] p-3 text-sm font-bold text-[#92400e]">
+                Para o banner aparecer, preencha o nome do patrocinador e o link (WhatsApp ou Instagram) e salve.
+              </p>
+            )}
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <label className="text-sm font-semibold">Nome do patrocinador
+                <input aria-label="Nome do patrocinador" {...FIELDS.saveSettings.sponsorName}
+                  value={form.sponsorName} onChange={(e) => setForm({ ...form, sponsorName: e.target.value })}
+                  className={field} placeholder="Ex.: Farmácia do Bairro" /></label>
+              <label className="text-sm font-semibold">Texto curto do anúncio
+                <input aria-label="Texto do anúncio do patrocinador" {...FIELDS.saveSettings.sponsorText}
+                  value={form.sponsorText} onChange={(e) => setForm({ ...form, sponsorText: e.target.value })}
+                  className={field} placeholder="Ex.: Entrega grátis no bairro, todos os dias até 22h" /></label>
+              <label className="text-sm font-semibold">O banner leva para
+                <select aria-label="Destino do link do patrocinador" value={form.sponsorLinkKind}
+                  onChange={(e) => setForm({ ...form, sponsorLinkKind: e.target.value as Settings["sponsorLinkKind"] })}
+                  className={field}>
+                  <option value="whatsapp">WhatsApp do patrocinador</option>
+                  <option value="instagram">Instagram do patrocinador</option>
+                </select></label>
+              <label className="text-sm font-semibold">
+                {form.sponsorLinkKind === "whatsapp" ? "WhatsApp do patrocinador (com DDD)" : "Instagram do patrocinador"}
+                <input aria-label={form.sponsorLinkKind === "whatsapp" ? "WhatsApp do patrocinador" : "Instagram do patrocinador"}
+                  {...FIELDS.saveSettings.sponsorLink}
+                  value={form.sponsorLink} onChange={(e) => setForm({ ...form, sponsorLink: e.target.value })}
+                  inputMode={form.sponsorLinkKind === "whatsapp" ? "tel" : "text"}
+                  className={field}
+                  placeholder={form.sponsorLinkKind === "whatsapp" ? "Ex.: 5511999999999" : "Ex.: @farmaciadobairro"} /></label>
+            </div>
+            <div className="mt-4 flex flex-wrap items-center gap-4">
+              {form.sponsorImageUrl ? (
+                <img src={form.sponsorImageUrl} alt="Prévia da imagem do patrocinador"
+                  className="h-24 w-40 shrink-0 rounded-2xl object-cover" />
+              ) : (
+                <span aria-hidden className="grid h-24 w-40 shrink-0 place-items-center rounded-2xl bg-[var(--accent-soft)]">
+                  <span className="grid h-14 w-14 place-items-center rounded-full bg-white font-[family-name:var(--font-display)] text-3xl font-black text-[var(--accent)]">
+                    {form.sponsorName.trim().charAt(0).toUpperCase() || "P"}
+                  </span>
+                </span>
+              )}
+              <div className="min-w-0 flex-1">
+                <label className="block text-sm font-semibold">
+                  {form.sponsorImageUrl ? "Trocar a imagem do patrocinador" : "Enviar imagem do patrocinador (opcional)"}
+                  <input aria-label="Enviar imagem do patrocinador" type="file"
+                    accept="image/jpeg,image/png,image/webp" className={field}
+                    disabled={uploadSponsor.isPending}
+                    onChange={(e: ChangeEvent<HTMLInputElement>) => {
+                      const f = e.target.files?.[0];
+                      if (f) uploadSponsor.mutate(f);
+                      e.target.value = "";
+                    }} />
+                </label>
+                {uploadSponsor.isPending && <p className="mt-2 text-sm font-semibold text-[var(--dim)]">Enviando imagem…</p>}
+                {form.sponsorImageUrl ? (
+                  <button type="button" onClick={() => setForm({ ...form, sponsorImageUrl: "" })}
+                    className="mt-2 rounded-full border border-[var(--border)] px-4 py-2 text-sm font-bold text-[var(--accent)]">
+                    Remover imagem
+                  </button>
+                ) : (
+                  <p className="mt-2 text-xs text-[var(--dim)]">
+                    Sem imagem, o banner mostra a inicial do patrocinador. Prefira uma imagem larga, horizontal,
+                    enviada pelo próprio patrocinador.
                   </p>
                 )}
               </div>

@@ -35,6 +35,26 @@ export const settings = sqliteTable("settings", {
   bannerPriceCents: integer("banner_price_cents").notNull().default(0),
   bannerWhatsapp: text("banner_whatsapp").notNull().default(""),
   bannerImageUrl: text("banner_image_url").notNull().default(""),
+  /* Carrossel de banners no topo do catálogo: (1) rodízio (banner_* acima),
+     (2) promoção do dia da loja e (3) UM espaço de patrocinador local.
+     Promoção: título/texto/imagem vazios = usa o item "Promoção do dia"
+     do cardápio (nome, descrição, preço e foto dele).
+     Patrocinador: só aparece no catálogo público se estiver ligado E com
+     nome e link cadastrados (sem placeholder "anuncie aqui"); link é
+     WhatsApp ou Instagram do patrocinador. sponsor_clicks conta os cliques
+     no banner (visível só no Admin, para provar o valor do espaço). */
+  promoBannerEnabled: integer("promo_banner_enabled").notNull().default(1),
+  promoBannerTitle: text("promo_banner_title").notNull().default(""),
+  promoBannerText: text("promo_banner_text").notNull().default(""),
+  promoBannerImageUrl: text("promo_banner_image_url").notNull().default(""),
+  sponsorEnabled: integer("sponsor_enabled").notNull().default(0),
+  sponsorName: text("sponsor_name").notNull().default(""),
+  sponsorText: text("sponsor_text").notNull().default(""),
+  sponsorImageUrl: text("sponsor_image_url").notNull().default(""),
+  sponsorLinkKind: text("sponsor_link_kind", { enum: ["whatsapp", "instagram"] }).notNull().default("whatsapp"),
+  sponsorLink: text("sponsor_link").notNull().default(""),
+  sponsorClicks: integer("sponsor_clicks").notNull().default(0),
+  sponsorLastClickAt: integer("sponsor_last_click_at"),
 });
 
 export const items = sqliteTable("items", {
