@@ -1,7 +1,7 @@
-MEU DELI — ARQUIVOS DO SITE V11 (protótipo Espaço Di Roma)
+MEU DELI — ARQUIVOS DO SITE V12 (protótipo Espaço Di Roma)
 =========================================================================
 
-Versão atual com a logo oficial do Espaço Di Roma como avatar padrão no topo do cardápio (substituindo as iniciais ER; o lojista pode trocar/remover no Admin e, ao remover, volta à logo oficial), sobre o carrossel de banners no topo do catálogo (rodízio presencial com botão "Reservar pelo WhatsApp" sem número exibido, promoção do dia com botão de pedir e espaço de patrocinador local identificado como Publicidade — editável/ligável no Admin, com contagem de cliques, invisível ao cliente enquanto vazio/desligado), sobre o banner do rodízio presencial: o rodízio saiu dos itens compráveis (cardápio com 32 itens) e virou banner chamativo no catálogo, somente no local, clicável para reserva no WhatsApp da loja, editável no Admin (ligar/desligar, título, texto, preço, WhatsApp e imagem). Mantém a remoção do risco/contorno retangular de foco ao redor dos blocos de campo em todos os formulários (checkout, conta/login, Admin, Cozinha), sobre a V7 com as correções da auditoria completa de 30/12/2026: total parcial rotulado quando há item com preço a confirmar, lista do Admin legível no celular, validações que limpam ao corrigir, CEP fora da área sem taxa/total absurdos, filtro rolando até os itens, folhas sem corte, barra de sons sem cobrir cartões, Cozinha sem dados pessoais e sessões separadas, Google em 1 toque, timeline de retirada própria, status unificados, CEP autopreenchendo rua/bairro. Mantém os ajustes da V6:
+Versão atual com a grafia "Meu Deli" com maiúsculas em todo texto visível/title/alt (minúsculas só na logo oficial PNG, intacta), sobre a logo oficial do Espaço Di Roma como avatar padrão no topo do cardápio (substituindo as iniciais ER; o lojista pode trocar/remover no Admin e, ao remover, volta à logo oficial), sobre o carrossel de banners no topo do catálogo (rodízio presencial com botão "Reservar pelo WhatsApp" sem número exibido, promoção do dia com botão de pedir e espaço de patrocinador local identificado como Publicidade — editável/ligável no Admin, com contagem de cliques, invisível ao cliente enquanto vazio/desligado), sobre o banner do rodízio presencial: o rodízio saiu dos itens compráveis (cardápio com 32 itens) e virou banner chamativo no catálogo, somente no local, clicável para reserva no WhatsApp da loja, editável no Admin (ligar/desligar, título, texto, preço, WhatsApp e imagem). Mantém a remoção do risco/contorno retangular de foco ao redor dos blocos de campo em todos os formulários (checkout, conta/login, Admin, Cozinha), sobre a V7 com as correções da auditoria completa de 30/12/2026: total parcial rotulado quando há item com preço a confirmar, lista do Admin legível no celular, validações que limpam ao corrigir, CEP fora da área sem taxa/total absurdos, filtro rolando até os itens, folhas sem corte, barra de sons sem cobrir cartões, Cozinha sem dados pessoais e sessões separadas, Google em 1 toque, timeline de retirada própria, status unificados, CEP autopreenchendo rua/bairro. Mantém os ajustes da V6:
 - ACESSO DA LOJA VISÍVEL NO TOPO: botão "Acesso da loja" no topo do
   cardápio, ao lado do botão Entrar do cliente (também continua no
   rodapé), abrindo a escolha Admin / Cozinha.
@@ -42,7 +42,7 @@ salvos no navegador do visitante são preservados nesta atualização.
 O QUE TEM NESTE ZIP
 -------------------
 index.html          Página principal do site (abra esta)
-css/style.css       Estilos compilados (identidade meu deli: branco flat +
+css/style.css       Estilos compilados (identidade Meu Deli: branco flat +
                     rosa-framboesa; fonte Nunito embutida no CSS)
 js/app.js           JavaScript do sistema já compilado
 js/local-backend.js Backend local da versão pública: cardápio já carregado,
@@ -50,7 +50,7 @@ js/local-backend.js Backend local da versão pública: cardápio já carregado,
                     100% no navegador (ver "O QUE PRECISA DE BACKEND")
 img/                Fotos de todos os itens do cardápio, foto do salão,
                     ícone do app, a logo oficial do Espaço Di Roma (avatar padrão) e as 4 logos oficiais em PNG transparente
-                    (meu deli e deli, branca e framboesa)
+                    (Meu Deli e deli, branca e framboesa)
 fontes/             Fonte Nunito usada na interface (também embutida no CSS)
 codigo-fonte/       Código original editável (React/TypeScript), o servidor de
                     ações e os arquivos SQL da estrutura do banco de dados
@@ -72,7 +72,7 @@ O QUE FUNCIONA SÓ COM ESTES ARQUIVOS
   taxa de entrega calculada pelo CEP, confirmação, conta do cliente
   (botão Entrar, com Google dentro da tela de login), acesso da loja
   no topo e por #admin/#cozinha, Admin (incl. configuração da taxa de
-  entrega) e Cozinha, na identidade meu deli com as logos oficiais.
+  entrega) e Cozinha, na identidade Meu Deli com as logos oficiais.
 - Navegação entre as telas e montagem do pedido no navegador.
 - Pedidos, edições do Admin, status da Cozinha e dados da conta do
   cliente funcionando dentro do navegador de cada visitante

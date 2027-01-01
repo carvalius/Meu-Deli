@@ -1,6 +1,6 @@
 /* Fonte da interface embutida (Nunito, subconjuntos latin/latin-ext, baixada
    do Google Fonts — licença OFL) para a interface arredondada aparecer sempre,
-   sem depender de rede. A logo "meu deli" é o PNG oficial transparente em
+   sem depender de rede. A logo do Meu Deli é o PNG oficial transparente em
    client/src/assets/logo-*.png — nunca redesenhada com fonte. */
 @font-face {
   font-family: "Nunito";
@@ -99,7 +99,7 @@
   --font-sans: "Nunito", system-ui, sans-serif;
 }
 
-/* Identidade visual "meu deli" — fiel ao mockup aprovado (29/12/2026),
+/* Identidade visual Meu Deli — fiel ao mockup aprovado (29/12/2026),
    corrigida em 30/12/2026: fundo BRANCO, flat e limpo em todas as telas,
    sem imagem/textura/gradiente de fundo. Rosa-framboesa profundo (#C2184F)
    só como destaque: cabeçalho do cardápio, botões, preços, selos, filtros

@@ -49,8 +49,10 @@ import calzoneMussarelaImg from "./assets/calzone-mussarela.jpg";
 import cocaColaImg from "./assets/bebida-coca-cola-1l.jpg";
 import guaranaImg from "./assets/bebida-guarana-1l.jpg";
 import aguaMineralImg from "./assets/bebida-agua-mineral.jpg";
-/* Logo oficial "meu deli" (PNG transparente entregue ao Raffael em 30/12/2026).
-   Usar sempre estes arquivos — nunca redesenhar a logo com fonte. */
+/* Logo oficial do Meu Deli (PNG transparente entregue ao Raffael em 30/12/2026).
+   Usar sempre estes arquivos — nunca redesenhar a logo com fonte.
+   Grafia: "Meu Deli" com maiúsculas em toda comunicação/texto visível;
+   minúsculas só dentro da própria logo PNG. */
 import logoMeuDeliBranca from "./assets/logo-meu-deli-branca-transparente.png";
 import logoMeuDeliFramboesa from "./assets/logo-meu-deli-framboesa-transparente.png";
 import logoDeliBranca from "./assets/logo-deli-branca-transparente.png";
@@ -907,7 +909,7 @@ function DeliLogo({ variant = "accent", short = false, className = "h-14" }: {
     ? (variant === "plain" ? logoDeliBranca : logoDeliFramboesa)
     : (variant === "plain" ? logoMeuDeliBranca : logoMeuDeliFramboesa);
   return (
-    <img src={src} alt="meu deli" draggable={false}
+    <img src={src} alt="Meu Deli" draggable={false}
       className={`w-auto shrink-0 select-none object-contain ${className}`} />
   );
 }
