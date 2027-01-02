@@ -1663,19 +1663,22 @@ function PromoSlide({ settings, item, onAddItem, onSeeCategory }: {
 
 /** Banner do patrocinador local: UM espaço só, identificado como
     Publicidade, clicável para o WhatsApp/Instagram dele. Cada clique é
-    contado (total visível só no Admin). Sem patrocinador cadastrado e
-    ligado, este banner simplesmente não existe no catálogo. */
+    contado (total visível só no Admin). Só existe no catálogo se o
+    lojista cadastrar um patrocinador real e ligar o banner — vazio ou
+    desligado, simplesmente não aparece (sem placeholder). */
 function SponsorSlide({ settings }: { settings: Settings }) {
   const href = sponsorHref(settings);
   const isWhats = settings.sponsorLinkKind === "whatsapp";
+  const img = settings.sponsorImageUrl;
+  const ctaClass = `inline-flex min-h-12 items-center gap-2.5 rounded-full px-6 py-3 font-extrabold text-white transition-transform group-hover:scale-[1.02] ${isWhats ? "bg-[#128c4b]" : "bg-[var(--accent)]"}`;
   return (
     <a href={href} target="_blank" rel="noreferrer sponsored"
       aria-label={`Publicidade: ${settings.sponsorName}. Toque para ${isWhats ? "falar no WhatsApp" : "ver no Instagram"} do patrocinador`}
       onClick={() => { void api.trackSponsorClick({}).catch(() => undefined); }}
       className={`group ${bannerCardClass}`}>
       <span className="relative block shrink-0">
-        {settings.sponsorImageUrl ? (
-          <img src={settings.sponsorImageUrl} alt={`Foto de ${settings.sponsorName}`}
+        {img ? (
+          <img src={img} alt={`Foto de ${settings.sponsorName}`}
             className={bannerImgClass} loading="lazy" />
         ) : (
           <span aria-hidden className="grid h-44 w-full place-items-center bg-[var(--accent-soft)] sm:h-60">
@@ -1699,7 +1702,7 @@ function SponsorSlide({ settings }: { settings: Settings }) {
           <span className="mt-1.5 block max-w-2xl leading-relaxed text-[var(--dim)]">{settings.sponsorText}</span>
         )}
         <span className="mt-auto pt-4">
-          <span className={`inline-flex min-h-12 items-center gap-2.5 rounded-full px-6 py-3 font-extrabold text-white transition-transform group-hover:scale-[1.02] ${isWhats ? "bg-[#128c4b]" : "bg-[var(--accent)]"}`}>
+          <span className={ctaClass}>
             <SocialIcon network={isWhats ? "whatsapp" : "instagram"} />
             {isWhats ? "Falar no WhatsApp" : "Ver no Instagram"}
           </span>
@@ -3351,6 +3354,44 @@ function Admin({ settings, items, isOwner, onBack, onLogout }: { settings: Setti
   const [notice, setNotice] = useState("");
   const [confirmDelete, setConfirmDelete] = useState<number | null>(null);
   const [form, setForm] = useState<Settings>(settings);
+  /* O patrocinador pode mudar no servidor com o Admin aberto (gerar/limpar
+     o Modo demonstração insere/remove o fictício): se o dono não mexeu nos
+     campos do patrocinador, o formulário acompanha o servidor — senão um
+     "Salvar alterações" com o formulário velho apagaria o fictício ou
+     ressuscitaria um patrocinador já removido. Edição não salva do dono
+     nunca é descartada. */
+  const prevSponsorRef = useRef({
+    sponsorEnabled: settings.sponsorEnabled,
+    sponsorName: settings.sponsorName,
+    sponsorText: settings.sponsorText,
+    sponsorImageUrl: settings.sponsorImageUrl,
+    sponsorLinkKind: settings.sponsorLinkKind,
+    sponsorLink: settings.sponsorLink,
+  });
+  useEffect(() => {
+    const prev = prevSponsorRef.current;
+    const next = {
+      sponsorEnabled: settings.sponsorEnabled,
+      sponsorName: settings.sponsorName,
+      sponsorText: settings.sponsorText,
+      sponsorImageUrl: settings.sponsorImageUrl,
+      sponsorLinkKind: settings.sponsorLinkKind,
+      sponsorLink: settings.sponsorLink,
+    };
+    prevSponsorRef.current = next;
+    setForm((f) => {
+      const untouched = f.sponsorEnabled === prev.sponsorEnabled
+        && f.sponsorName === prev.sponsorName
+        && f.sponsorText === prev.sponsorText
+        && f.sponsorImageUrl === prev.sponsorImageUrl
+        && f.sponsorLinkKind === prev.sponsorLinkKind
+        && f.sponsorLink === prev.sponsorLink;
+      return untouched ? { ...f, ...next } : f;
+    });
+  }, [
+    settings.sponsorEnabled, settings.sponsorName, settings.sponsorText,
+    settings.sponsorImageUrl, settings.sponsorLinkKind, settings.sponsorLink,
+  ]);
   const [deliveryFee, setDeliveryFee] = useState(fromCents(settings.deliveryFeeCents));
   const [deliveryPerKm, setDeliveryPerKm] = useState(fromCents(settings.deliveryPerKmCents));
   const [deliveryMaxKm, setDeliveryMaxKm] = useState(
@@ -4135,7 +4176,7 @@ function OrdersDashboard({ settings, isOwner, onOpenReports }: { settings: Setti
       <section aria-label="Dashboard de pedidos" className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-6">
         <h2 className="font-[family-name:var(--font-display)] text-2xl font-bold">Dashboard de pedidos</h2>
         <p className="mt-2 leading-relaxed text-[var(--dim)]">
-          Aqui o dono da pizzaria acompanha tudo que foi vendido pelo catálogo: total do dia e do mês, ticket médio,
+          Aqui o dono da pizzaria acompanha tudo que foi vendido pelo catálogo: total do dia e dos últimos 30 dias, ticket médio,
           sabores mais pedidos e cada pedido com cliente, endereço, forma de pagamento e status
           (aceito, em preparação, pronto, saiu para entrega, entregue — na retirada: pronto para retirada e retirado) — com botão para enviar a confirmação
           “Pedido realizado com sucesso” direto no WhatsApp do cliente. O acesso é exclusivo do dono do catálogo.
@@ -4161,12 +4202,11 @@ function OrdersDashboard({ settings, isOwner, onOpenReports }: { settings: Setti
     const d = new Date(t);
     return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
   };
-  const sameMonth = (t: number) => {
-    const d = new Date(t);
-    return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
-  };
+  /* Janela móvel de 30 dias (incluindo hoje), igual ao "Mês" dos
+     Relatórios — no dia 1º o mês corrente mostraria só hoje. */
+  const last30Start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 29).getTime();
   const todayOrders = valid.filter((o) => sameDay(o.createdAt));
-  const monthOrders = valid.filter((o) => sameMonth(o.createdAt));
+  const monthOrders = valid.filter((o) => o.createdAt >= last30Start);
   const soldToday = todayOrders.reduce((a, o) => a + o.totalCents, 0);
   const soldMonth = monthOrders.reduce((a, o) => a + o.totalCents, 0);
   const ticketMedio = monthOrders.length ? Math.round(soldMonth / monthOrders.length) : 0;
@@ -4198,8 +4238,8 @@ function OrdersDashboard({ settings, isOwner, onOpenReports }: { settings: Setti
   const kpis: [IconName, string, string][] = [
     ["wallet", "Vendido hoje", brl(soldToday)],
     ["receiptCheck", "Pedidos hoje", String(todayOrders.length)],
-    ["chart", "Vendido no mês", brl(soldMonth)],
-    ["ticket", "Ticket médio (mês)", monthOrders.length ? brl(ticketMedio) : "—"],
+    ["chart", "Vendido nos últimos 30 dias", brl(soldMonth)],
+    ["ticket", "Ticket médio (30 dias)", monthOrders.length ? brl(ticketMedio) : "—"],
     ["clipboard", "Pedidos em aberto", String(openOrders)],
   ];
 
@@ -4297,10 +4337,10 @@ function OrdersDashboard({ settings, isOwner, onOpenReports }: { settings: Setti
           </div>
         </section>
 
-        <section aria-label="Itens mais pedidos no mês" className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 lg:col-span-2">
-          <h2 className="font-[family-name:var(--font-display)] text-xl font-bold">Mais pedidos no mês</h2>
+        <section aria-label="Itens mais pedidos nos últimos 30 dias" className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 lg:col-span-2">
+          <h2 className="font-[family-name:var(--font-display)] text-xl font-bold">Mais pedidos nos últimos 30 dias</h2>
           {topItems.length === 0 ? (
-            <p className="mt-3 text-sm text-[var(--dim)]">Nenhum pedido neste mês ainda. Quando os clientes comprarem pelo catálogo, os sabores campeões aparecem aqui.</p>
+            <p className="mt-3 text-sm text-[var(--dim)]">Nenhum pedido nos últimos 30 dias ainda. Quando os clientes comprarem pelo catálogo, os sabores campeões aparecem aqui.</p>
           ) : (
             <ol className="mt-3 space-y-3">
               {topItems.map(([name, qty], i) => (
@@ -4665,6 +4705,13 @@ function DonutChart({ title, icon, slices, centerLabel, centerValue, emptyText, 
   formatValue: (value: number) => string;
 }) {
   const visible = slices.filter((s) => s.value > 0);
+  /* Total do centro numa linha só, com a fonte ajustada ao comprimento
+     para caber no furo do donut (ex.: "R$ 31.000,00" não quebra). */
+  const centerFontSize = centerValue.length <= 7 ? 20
+    : centerValue.length <= 10 ? 18
+    : centerValue.length <= 12 ? 16
+    : centerValue.length <= 14 ? 14
+    : 12;
   return (
     <section aria-label={title} className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5">
       <h3 className="flex items-center gap-2 font-[family-name:var(--font-display)] text-lg font-extrabold">
@@ -4690,9 +4737,10 @@ function DonutChart({ title, icon, slices, centerLabel, centerValue, emptyText, 
               </PieChart>
             </ResponsiveContainer>
             <div className="pointer-events-none absolute inset-0 grid place-items-center text-center" aria-hidden>
-              <div className="max-w-24">
+              <div className="w-full max-w-32 px-1">
                 <p className="text-[11px] font-bold uppercase tracking-wide text-[var(--dim)]">{centerLabel}</p>
-                <p className="font-[family-name:var(--font-display)] text-lg font-extrabold leading-tight">{centerValue}</p>
+                <p className="whitespace-nowrap font-[family-name:var(--font-display)] font-extrabold leading-tight"
+                  style={{ fontSize: centerFontSize }}>{centerValue}</p>
               </div>
             </div>
           </div>
@@ -4714,9 +4762,12 @@ function DonutChart({ title, icon, slices, centerLabel, centerValue, emptyText, 
 }
 
 /** Modo demonstração (só Admin do dono): gera pedidos fictícios para
-    apresentar o Meu Deli com gráficos populados e limpa só os fictícios.
-    A Cozinha não tem estes botões. */
-function DemoModePanel({ demoOrderCount }: { demoOrderCount: number }) {
+    apresentar o Meu Deli com gráficos populados (e meta de exemplo, se
+    ainda não houver meta) e limpa só os pedidos fictícios — nunca mexe
+    no patrocinador cadastrado pelo lojista. A Cozinha não tem estes
+    botões. */
+function DemoModePanel({ settings }: { settings: Settings }) {
+  const demoOrderCount = settings.demoOrderCount;
   const queryClient = useQueryClient();
   const [confirmGenerate, setConfirmGenerate] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
@@ -4749,8 +4800,8 @@ function DemoModePanel({ demoOrderCount }: { demoOrderCount: number }) {
       setConfirmClear(false);
       setError("");
       setNotice(result.removed > 0
-        ? `Demonstração limpa: ${result.removed} pedidos fictícios removidos. Pedidos reais, cardápio, Pix e meta foram preservados.`
-        : "Não havia pedidos de demonstração para limpar.");
+        ? `Demonstração limpa: ${result.removed} pedidos fictícios removidos. Pedidos reais, cardápio, Pix, meta e patrocinador foram preservados.`
+        : "Não havia demonstração para limpar.");
     },
     onError: (e) => { setNotice(""); setError(e.message); },
     onSettled: refresh,
@@ -4787,9 +4838,10 @@ function DemoModePanel({ demoOrderCount }: { demoOrderCount: number }) {
         )}
       </p>
       <p className="mt-1.5 text-xs font-semibold leading-relaxed text-[var(--dim)]">
-        São dados fictícios de apresentação. Limpar remove só os pedidos de demonstração e preserva
-        pedidos reais, cardápio, chave Pix e meta. Se ainda não houver meta diária, a demonstração
-        define R$ 1.000,00/dia como meta de exemplo (editável). Gerar de novo substitui a demonstração anterior.
+        São dados fictícios de apresentação. Limpar remove só os pedidos de demonstração, preservando
+        pedidos reais, cardápio, chave Pix, meta e o patrocinador cadastrado por você. Se ainda não houver
+        meta diária, a demonstração define R$ 1.000,00/dia como
+        meta de exemplo (editável). Gerar de novo substitui a demonstração anterior.
       </p>
       <div className="mt-4 flex flex-wrap items-center gap-2.5">
         {confirmGenerate ? (
@@ -4905,7 +4957,11 @@ function Reports({ settings, isOwner }: { settings: Settings; isOwner: boolean }
     );
   }
 
-  /* Período selecionado (datas locais da loja, fim exclusivo). */
+  /* Período selecionado (datas locais da loja, fim exclusivo).
+     Períodos móveis: Dia = hoje, Semana = últimos 7 dias e
+     Mês = últimos 30 dias (sempre incluindo hoje) — assim o Mês
+     nunca fica igual ao Dia no começo do mês, e a demonstração
+     (pedidos dos últimos 30 dias) popula os três períodos. */
   const now = new Date();
   const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const dayMs = 24 * 60 * 60 * 1000;
@@ -4921,8 +4977,8 @@ function Reports({ settings, isOwner }: { settings: Settings; isOwner: boolean }
     rangeStart = new Date(todayStart.getTime() - 6 * dayMs);
     rangeLabel = "Últimos 7 dias (incluindo hoje)";
   } else if (period === "mes") {
-    rangeStart = new Date(now.getFullYear(), now.getMonth(), 1);
-    rangeLabel = "Este mês (até hoje)";
+    rangeStart = new Date(todayStart.getTime() - 29 * dayMs);
+    rangeLabel = "Últimos 30 dias (incluindo hoje)";
   } else if (period === "personalizado") {
     const start = parseDateInput(customStart);
     const end = parseDateInput(customEnd);
@@ -4985,21 +5041,27 @@ function Reports({ settings, isOwner }: { settings: Settings; isOwner: boolean }
   const filtersActive = paymentFilter.length > 0 || neighborhoodFilter !== "" || itemFilter !== "";
 
   /* Meta: comparada com a venda do período inteiro (sem os filtros de
-     pagamento/bairro/item), proporcional aos dias do período. */
+     pagamento/bairro/item). A meta SOMA a meta diária por todos os dias
+     da janela móvel escolhida: Dia = 1×, Semana = 7×, Mês = 30×
+     (ex.: R$ 1.000/dia → R$ 7.000 na semana e R$ 30.000 nos 30 dias),
+     Personalizado = dias do intervalo. */
   const periodTotal = periodOrders.reduce((a, o) => a + o.totalCents, 0);
   const periodDemoCount = periodOrders.filter((o) => o.isDemo).length;
   const dailyGoal = settings.dailyGoalCents;
-  /* Dias da META (proporcional): Dia/Ontem = 1, Semana = 7, Mês = todos os
-     dias do mês corrente (não só os decorridos — no dia 1º a meta do mês
-     continua sendo meta diária × 28–31), Personalizado = dias selecionados. */
-  const goalDays = period === "mes"
-    ? new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
-    : periodDays;
+  const goalDays = periodDays;
   const periodGoal = dailyGoal * goalDays;
-  const goalTitle = period === "mes" ? "Meta do mês"
-    : period === "7dias" ? "Meta da semana"
-    : period === "personalizado" ? "Meta do período"
-    : "Meta do dia";
+  const goalTitle = period === "mes"
+    ? "Meta dos últimos 30 dias"
+    : period === "7dias"
+      ? "Meta dos últimos 7 dias"
+      : period === "personalizado"
+        ? "Meta do período"
+        : "Meta do dia";
+  const goalSoldLabel = period === "mes"
+    ? "Vendido nos últimos 30 dias (sem os filtros abaixo)"
+    : period === "7dias"
+      ? "Vendido nos últimos 7 dias (sem os filtros abaixo)"
+      : "Vendido no período (sem os filtros abaixo)";
 
   const itemRankingAll = Array.from(
     filtered.reduce((map, o) => {
@@ -5075,8 +5137,8 @@ function Reports({ settings, isOwner }: { settings: Settings; isOwner: boolean }
      Ontem e Personalizado ficam como opções secundárias logo abaixo. */
   const mainPeriods: { value: ReportPeriod; label: string; detail: string }[] = [
     { value: "hoje", label: "Dia", detail: "hoje" },
-    { value: "7dias", label: "Semana", detail: "últimos 7 dias" },
-    { value: "mes", label: "Mês", detail: "este mês" },
+    { value: "7dias", label: "Semana", detail: "Últimos 7 dias" },
+    { value: "mes", label: "Mês", detail: "Últimos 30 dias" },
   ];
   const secondaryPeriods: { value: ReportPeriod; label: string }[] = [
     { value: "ontem", label: "Ontem" },
@@ -5113,7 +5175,7 @@ function Reports({ settings, isOwner }: { settings: Settings; isOwner: boolean }
 
   return (
     <div>
-      <DemoModePanel demoOrderCount={settings.demoOrderCount} />
+      <DemoModePanel settings={settings} />
       <section aria-label="Relatórios financeiros" className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5">
         <h2 className="flex items-center gap-2.5 font-[family-name:var(--font-display)] text-2xl font-extrabold tracking-tight">
           <span aria-hidden className="grid h-10 w-10 place-items-center rounded-2xl bg-[var(--accent-soft)] text-[var(--accent)]">
@@ -5182,11 +5244,11 @@ function Reports({ settings, isOwner }: { settings: Settings; isOwner: boolean }
           <>
             <GoalProgress soldCents={periodTotal} goalCents={periodGoal}
               title={goalTitle}
-              soldLabel="Vendido no período (sem os filtros abaixo)" />
+              soldLabel={goalSoldLabel} />
             <p className="mt-1.5 text-xs font-semibold leading-relaxed text-[var(--dim)]">
               {goalDays === 1
                 ? `Meta diária de ${brl(dailyGoal)}.`
-                : `Meta proporcional: ${brl(dailyGoal)}/dia × ${goalDays} dias ${period === "mes" ? "do mês" : "do período"}.`}
+                : `Somatória do período: ${brl(dailyGoal)}/dia × ${goalDays} dias = ${brl(periodGoal)}.`}
               {" "}Verde ao atingir ou passar da meta; vermelho enquanto estiver abaixo.
             </p>
             {settings.dailyGoalIsExample && (
@@ -5200,7 +5262,8 @@ function Reports({ settings, isOwner }: { settings: Settings; isOwner: boolean }
           <p className="text-sm leading-relaxed text-[var(--dim)]">
             <strong className="text-[var(--text)]">Meta diária de vendas:</strong> defina um valor
             (ex.: R$ 1.000,00 por dia) para acompanhar se cada período está acima ou abaixo da meta.
-            Em períodos maiores que um dia, a meta é proporcional (meta diária × dias do período; no Mês, × todos os dias do mês).
+            A meta soma por dia: Semana (últimos 7 dias) = meta diária × 7;
+            Mês (últimos 30 dias) = meta diária × 30.
           </p>
         )}
         <div className="mt-4 flex flex-wrap items-end gap-2.5">

@@ -1,5 +1,20 @@
-MEU DELI — ARQUIVOS DO SITE V15 (protótipo Espaço Di Roma)
+MEU DELI — ARQUIVOS DO SITE V16 (protótipo Espaço Di Roma)
 =========================================================================
+
+Correção dos períodos dos Relatórios (v16): os períodos são janelas
+móveis incluindo hoje — Dia = hoje, Semana = últimos 7 dias, Mês =
+últimos 30 dias (rótulos claros nos botões e na linha do período com
+datas). Antes, "Mês" era o mês corrente e no dia 1º mostrava só as
+vendas do dia, sem somar os pedidos de demonstração dos últimos 30
+dias. A meta proporcional acompanha a janela: Semana = meta diária
+x 7, Mês = meta diária x 30, com a conta escrita na tela. Todos os
+números recalculam ao trocar de período (KPIs, meta, pizza de
+pagamentos, entrega x retirada, sabores, rankings e filtros); Ontem
+e Personalizado continuam. O total no centro das pizzas ficou em
+linha única, com fonte ajustada ao donut, sem quebrar o valor.
+Sem patrocinador fictício: o modo demonstração gera só pedidos
+fictícios (e meta de exemplo); o carrossel só mostra patrocinador
+real cadastrado e ligado pelo lojista.
 
 Correção da meta proporcional nos Relatórios (v15): a meta do período é
 sempre meta diária × dias do período — Dia/Ontem ×1, Semana ×7,

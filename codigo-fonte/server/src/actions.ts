@@ -897,8 +897,8 @@ export const Actions = {
     async handler(ctx) {
       const db = ctx.db<typeof schema>();
       const [s] = await db.select().from(schema.settings).limit(1);
-      // Só conta se há patrocinador ativo e cadastrado — clique em banner
-      // desligado ou sem patrocinador não infla a contagem.
+      // Só conta se há patrocinador real ativo e cadastrado (nome + link)
+      // — clique em banner desligado ou vazio não infla a contagem.
       if (!s || s.sponsorEnabled !== 1 || !s.sponsorName.trim() || !s.sponsorLink.trim()) {
         return { ok: false };
       }
@@ -949,7 +949,7 @@ export const Actions = {
   }),
 
   generateDemoOrders: defineAction({
-    description: "Modo demonstração: gera cerca de 180 pedidos fictícios dos últimos 30 dias para apresentar relatórios e gráficos ao cliente (só o dono; substitui a demonstração anterior e nunca toca em pedidos reais).",
+    description: "Modo demonstração: gera cerca de 180 pedidos fictícios dos últimos 30 dias para apresentar relatórios e gráficos ao cliente (só o dono; substitui a demonstração anterior e nunca toca em pedidos reais nem no patrocinador cadastrado pelo lojista).",
     request: z.object({}),
     response: z.object({
       created: z.number(),
@@ -1135,6 +1135,7 @@ export const Actions = {
           .set({ dailyGoalCents, dailyGoalIsExample: 1 })
           .where(eq(schema.settings.id, 1));
       }
+
       ctx.invalidateQueries();
       return {
         created: rows.length,
@@ -1146,7 +1147,7 @@ export const Actions = {
   }),
 
   clearDemoOrders: defineAction({
-    description: "Limpa o Modo demonstração: apaga somente os pedidos fictícios gerados, preservando pedidos reais, cardápio, Pix e meta (só o dono).",
+    description: "Limpa o Modo demonstração: apaga somente os pedidos fictícios gerados, preservando pedidos reais, cardápio, Pix, meta e o patrocinador cadastrado pelo lojista (só o dono).",
     request: z.object({}),
     response: z.object({ removed: z.number() }),
     async handler(ctx) {
