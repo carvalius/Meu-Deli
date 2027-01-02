@@ -4989,7 +4989,17 @@ function Reports({ settings, isOwner }: { settings: Settings; isOwner: boolean }
   const periodTotal = periodOrders.reduce((a, o) => a + o.totalCents, 0);
   const periodDemoCount = periodOrders.filter((o) => o.isDemo).length;
   const dailyGoal = settings.dailyGoalCents;
-  const periodGoal = dailyGoal * periodDays;
+  /* Dias da META (proporcional): Dia/Ontem = 1, Semana = 7, Mês = todos os
+     dias do mês corrente (não só os decorridos — no dia 1º a meta do mês
+     continua sendo meta diária × 28–31), Personalizado = dias selecionados. */
+  const goalDays = period === "mes"
+    ? new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
+    : periodDays;
+  const periodGoal = dailyGoal * goalDays;
+  const goalTitle = period === "mes" ? "Meta do mês"
+    : period === "7dias" ? "Meta da semana"
+    : period === "personalizado" ? "Meta do período"
+    : "Meta do dia";
 
   const itemRankingAll = Array.from(
     filtered.reduce((map, o) => {
@@ -5171,12 +5181,12 @@ function Reports({ settings, isOwner }: { settings: Settings; isOwner: boolean }
         {dailyGoal > 0 && !customInvalid ? (
           <>
             <GoalProgress soldCents={periodTotal} goalCents={periodGoal}
-              title={periodDays === 1 ? "Meta do dia" : "Meta do período"}
+              title={goalTitle}
               soldLabel="Vendido no período (sem os filtros abaixo)" />
             <p className="mt-1.5 text-xs font-semibold leading-relaxed text-[var(--dim)]">
-              {periodDays === 1
+              {goalDays === 1
                 ? `Meta diária de ${brl(dailyGoal)}.`
-                : `Meta proporcional: ${brl(dailyGoal)}/dia × ${periodDays} dias do período.`}
+                : `Meta proporcional: ${brl(dailyGoal)}/dia × ${goalDays} dias ${period === "mes" ? "do mês" : "do período"}.`}
               {" "}Verde ao atingir ou passar da meta; vermelho enquanto estiver abaixo.
             </p>
             {settings.dailyGoalIsExample && (
@@ -5190,7 +5200,7 @@ function Reports({ settings, isOwner }: { settings: Settings; isOwner: boolean }
           <p className="text-sm leading-relaxed text-[var(--dim)]">
             <strong className="text-[var(--text)]">Meta diária de vendas:</strong> defina um valor
             (ex.: R$ 1.000,00 por dia) para acompanhar se cada período está acima ou abaixo da meta.
-            Em períodos maiores que um dia, a meta é proporcional (meta diária × dias do período).
+            Em períodos maiores que um dia, a meta é proporcional (meta diária × dias do período; no Mês, × todos os dias do mês).
           </p>
         )}
         <div className="mt-4 flex flex-wrap items-end gap-2.5">

@@ -1,7 +1,17 @@
-MEU DELI — ARQUIVOS DO SITE V14 (protótipo Espaço Di Roma)
+MEU DELI — ARQUIVOS DO SITE V15 (protótipo Espaço Di Roma)
 =========================================================================
 
-Versão atual com o Modo demonstração no topo da aba Relatórios do
+Correção da meta proporcional nos Relatórios (v15): a meta do período é
+sempre meta diária × dias do período — Dia/Ontem ×1, Semana ×7,
+Personalizado × dias selecionados e Mês × todos os dias do mês corrente
+(ex.: meta diária de R$ 1.000,00 em janeiro = Meta do mês de
+R$ 31.000,00, mesmo no dia 1º; antes, no início do mês, a meta do mês
+saía igual à do dia porque contava só os dias decorridos). O título
+mostra "Meta do dia/semana/mês/período" com o valor total e a explicação
+"Meta proporcional: R$ X/dia × N dias"; barra de progresso, percentual e
+verde/vermelho recalculam sobre essa meta proporcional. O vendido
+comparado continua sendo o do período selecionado (no Mês, do dia 1º até
+hoje). Mantém o Modo demonstração no topo da aba Relatórios do
 Admin (só do dono; a Cozinha não tem os botões): "Gerar pedidos de
 demonstração" cria cerca de 180 pedidos fictícios dos últimos 30 dias
 (mais no fim de semana e à noite, itens reais e precificados do
