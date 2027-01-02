@@ -1740,8 +1740,12 @@ function SponsorSlide({ settings }: { settings: Settings }) {
 
 /** Carrossel de banners no topo do catálogo: rodízio presencial, promoção
     do dia e patrocinador local — cada um ligável/desligável no Admin.
-    Navegação por toque/arrastar (scroll com encaixe), indicadores e setas;
-    sem autoplay, para não distrair do pedido. Banner desligado ou sem
+    Gira sozinho (autoplay de 4,5s por banner, em loop) para o
+    patrocinador aparecer sem precisar deslizar; pausa ao tocar, arrastar,
+    passar o mouse ou focar, e retoma sozinho depois de alguns segundos.
+    Quem prefere menos movimento (prefers-reduced-motion) não recebe
+    autoplay. Navegação manual por toque/arrastar (scroll com encaixe),
+    indicadores e setas continua valendo. Banner desligado ou sem
     cadastro não aparece; com um banner só, ele aparece sozinho. */
 function BannerCarousel({ settings, items, onAddItem, onSeeCategory }: {
   settings: Settings;
@@ -1772,6 +1776,33 @@ function BannerCarousel({ settings, items, onAddItem, onSeeCategory }: {
   const count = slides.length;
   const active = Math.min(index, Math.max(count - 1, 0));
 
+  /* Autoplay: avança a cada 4,5s em loop. Qualquer interação (toque,
+     arrastar, mouse por cima, foco, setas, pontinhos) pausa e só retoma
+     8s depois da última interação — nunca briga com quem está lendo ou
+     prestes a tocar num banner. */
+  const pauseUntilRef = useRef(0);
+  const pauseAutoplay = (ms = 8000) => { pauseUntilRef.current = Date.now() + ms; };
+  useEffect(() => {
+    if (count <= 1) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let timer = 0;
+    const tick = () => {
+      if (reduced.matches) return;
+      if (document.hidden || Date.now() < pauseUntilRef.current) {
+        timer = window.setTimeout(tick, 500);
+        return;
+      }
+      const el = trackRef.current;
+      if (el) {
+        const next = (active + 1) % count;
+        el.scrollTo({ left: next * (el.clientWidth + 12), behavior: "smooth" });
+        setIndex(next);
+      }
+    };
+    timer = window.setTimeout(tick, 4500);
+    return () => window.clearTimeout(timer);
+  }, [active, count]);
+
   /* A altura do carrossel acompanha o banner ativo: o patrocinador é só a
      arte 2:1 (mais baixo que rodízio/promoção no celular) e não pode
      sobrar faixa branca em volta dele nem cortar nenhum banner. */
@@ -1793,8 +1824,10 @@ function BannerCarousel({ settings, items, onAddItem, onSeeCategory }: {
   const goTo = (i: number) => {
     const el = trackRef.current;
     if (!el) return;
+    pauseAutoplay();
     const target = Math.max(0, Math.min(i, count - 1));
-    el.scrollTo({ left: target * (el.clientWidth + 12), behavior: "smooth" });
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollTo({ left: target * (el.clientWidth + 12), behavior: reduced ? "auto" : "smooth" });
     setIndex(target);
   };
   const onScroll = () => {
@@ -1806,7 +1839,13 @@ function BannerCarousel({ settings, items, onAddItem, onSeeCategory }: {
 
   return (
     <Reveal className="pt-5">
-      <section aria-label="Destaques da loja" aria-roledescription="carrossel">
+      <section aria-label="Destaques da loja" aria-roledescription="carrossel"
+        onPointerDown={() => pauseAutoplay()}
+        onTouchStart={() => pauseAutoplay()}
+        onWheel={() => pauseAutoplay()}
+        onFocus={() => pauseAutoplay()}
+        onMouseEnter={() => pauseAutoplay(60000)}
+        onMouseLeave={() => pauseAutoplay(2000)}>
         <div ref={trackRef} onScroll={onScroll}
           style={heights[active] ? { height: heights[active] + 4 } : undefined}
           className="flex snap-x snap-mandatory items-start gap-3 overflow-x-auto overflow-y-hidden pb-1 transition-[height] duration-300 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">

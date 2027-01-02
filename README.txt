@@ -1,5 +1,16 @@
-MEU DELI — ARQUIVOS DO SITE V18 (protótipo Espaço Di Roma)
+MEU DELI — ARQUIVOS DO SITE V19 (protótipo Espaço Di Roma)
 =========================================================================
+
+Carrossel girando sozinho (v19): os banners do topo (rodízio,
+promoção do dia e patrocinador) avançam automaticamente a cada 4,5
+segundos, em loop, com os pontinhos acompanhando — o patrocinador
+aparece sem precisar deslizar. Ao tocar, arrastar, passar o mouse ou
+focar no carrossel, o giro pausa e retoma sozinho depois de alguns
+segundos. Quem prefere menos movimento no aparelho
+(prefers-reduced-motion) não recebe o giro automático. Clique na
+arte do patrocinador, setas e pontinhos continuam como antes;
+patrocinador desligado no Admin sai do giro e os demais banners
+continuam girando.
 
 Patrocinador M&M ativo nos dados padrão (v18): o banner da M&M Frios e
 Laticínios (arte 1600×800 embutida no js/local-backend.js em WebP,
