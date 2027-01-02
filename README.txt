@@ -16,9 +16,7 @@ Admin, a prévia da imagem não corta mais a arte e o texto de ajuda
 indica o tamanho recomendado (1600×800) e que a imagem aparece
 completa, sem texto por cima. Nenhum patrocinador de teste vai nos
 dados padrão: o carrossel só mostra patrocinador real cadastrado e
-ligado pelo lojista. Nesta versão o js/app.js referencia as fotos da
-pasta img/ (que já acompanha o zip e o repositório) em vez de
-embuti-las no JavaScript, deixando o carregamento mais leve.
+ligado pelo lojista.
 
 Correção dos períodos dos Relatórios (v16): os períodos são janelas
 móveis incluindo hoje — Dia = hoje, Semana = últimos 7 dias, Mês =
