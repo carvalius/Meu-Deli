@@ -1,5 +1,22 @@
-MEU DELI — ARQUIVOS DO SITE V17 (protótipo Espaço Di Roma)
+MEU DELI — ARQUIVOS DO SITE V18 (protótipo Espaço Di Roma)
 =========================================================================
+
+Patrocinador M&M ativo nos dados padrão (v18): o banner da M&M Frios e
+Laticínios (arte 1600×800 embutida no js/local-backend.js em WebP,
+exibida completa e sem recorte) já nasce ligado no carrossel para
+qualquer visitante, sem depender de cadastro manual no navegador.
+O clique abre http://www.mmfrios.com.br/index.asp (o https desse site
+não responde; o endereço http foi conferido no ar) e conta o clique.
+Novo destino "Site do patrocinador" no Admin, além de WhatsApp e
+Instagram; o lojista continua podendo editar nome/link/imagem e
+desligar. Navegadores antigos sem patrocinador recebem o banner por
+migração única (sponsorSeedV18): cadastro manual existente é
+preservado e, depois de desligado no Admin, não religa sozinho.
+Causa do banner não aparecer antes: os dados padrão vinham vazios/
+desligados e o carrossel só mostra patrocinador com nome + link +
+ligado, salvos no navegador de quem cadastrou; além disso, salvar
+imagem grande podia falhar calado por falta de espaço no navegador
+(save() engolia o erro) — agora o erro aparece na tela.
 
 Correção do banner do patrocinador no carrossel (v17): com imagem
 cadastrada, o banner é só a arte do patrocinador (padrão 1600×800,

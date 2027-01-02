@@ -943,12 +943,19 @@ const socialHref = (value: string, base: string) => {
   return `${base}${v.replace(/^@/, "")}`;
 };
 
-function SocialIcon({ network }: { network: "instagram" | "facebook" | "tiktok" | "whatsapp" }) {
+function SocialIcon({ network }: { network: "instagram" | "facebook" | "tiktok" | "whatsapp" | "site" }) {
   const common = "h-5 w-5";
   if (network === "instagram") {
     return (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={common} aria-hidden>
         <rect x="2" y="2" width="20" height="20" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.5" cy="6.5" r="0.5" fill="currentColor" />
+      </svg>
+    );
+  }
+  if (network === "site") {
+    return (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={common} aria-hidden>
+        <circle cx="12" cy="12" r="10" /><path d="M2 12h20" /><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
       </svg>
     );
   }
@@ -974,7 +981,7 @@ function SocialIcon({ network }: { network: "instagram" | "facebook" | "tiktok" 
 }
 
 function SocialLinks({ settings, variant }: { settings: Settings; variant: "dark" | "light" }) {
-  const all: { network: "instagram" | "facebook" | "tiktok" | "whatsapp"; label: string; href: string }[] = [
+  const all: { network: "instagram" | "facebook" | "tiktok" | "whatsapp" | "site"; label: string; href: string }[] = [
     { network: "instagram", label: `Instagram de ${settings.name}`, href: socialHref(settings.instagram, "https://www.instagram.com/") },
     { network: "facebook", label: `Facebook de ${settings.name}`, href: socialHref(settings.facebook, "https://www.facebook.com/") },
     { network: "tiktok", label: `TikTok de ${settings.name}`, href: socialHref(settings.tiktok, "https://www.tiktok.com/@") },
@@ -1538,12 +1545,16 @@ function promoBannerItem(items: Item[]): Item | undefined {
   );
 }
 
-/** Link do patrocinador: WhatsApp (número com DDD ou link) ou Instagram (@ ou link). */
+/** Link do patrocinador: WhatsApp (número com DDD ou link), Instagram
+    (@ ou link) ou site (endereço completo; sem protocolo, assume https). */
 function sponsorHref(settings: Settings): string {
   const link = settings.sponsorLink.trim();
   if (!link) return "";
   if (settings.sponsorLinkKind === "instagram") {
     return socialHref(link, "https://www.instagram.com/");
+  }
+  if (settings.sponsorLinkKind === "site") {
+    return /^https?:\/\//i.test(link) ? link : `https://${link}`;
   }
   if (/^https?:\/\//i.test(link)) return link;
   const digits = link.replace(/\D/g, "");
@@ -1677,7 +1688,7 @@ function SponsorSlide({ settings }: { settings: Settings }) {
   const isWhats = settings.sponsorLinkKind === "whatsapp";
   const img = settings.sponsorImageUrl;
   const ctaClass = `inline-flex min-h-12 items-center gap-2.5 rounded-full px-6 py-3 font-extrabold text-white transition-transform group-hover:scale-[1.02] ${isWhats ? "bg-[#128c4b]" : "bg-[var(--accent)]"}`;
-  const label = `Publicidade: ${settings.sponsorName}. Toque para ${isWhats ? "falar no WhatsApp" : "ver no Instagram"} do patrocinador`;
+  const label = `Publicidade: ${settings.sponsorName}. Toque para ${isWhats ? "falar no WhatsApp" : settings.sponsorLinkKind === "site" ? "visitar o site" : "ver no Instagram"} do patrocinador`;
   const trackClick = () => { void api.trackSponsorClick({}).catch(() => undefined); };
   if (img) {
     return (
@@ -1718,8 +1729,8 @@ function SponsorSlide({ settings }: { settings: Settings }) {
         )}
         <span className="mt-auto pt-4">
           <span className={ctaClass}>
-            <SocialIcon network={isWhats ? "whatsapp" : "instagram"} />
-            {isWhats ? "Falar no WhatsApp" : "Ver no Instagram"}
+            <SocialIcon network={isWhats ? "whatsapp" : settings.sponsorLinkKind === "site" ? "site" : "instagram"} />
+            {isWhats ? "Falar no WhatsApp" : settings.sponsorLinkKind === "site" ? "Visitar o site" : "Ver no Instagram"}
           </span>
         </span>
       </span>
@@ -4048,7 +4059,7 @@ function Admin({ settings, items, isOwner, onBack, onLogout }: { settings: Setti
               para um comércio vizinho que não concorre com a sua loja — farmácia, pet shop, academia, salão do bairro.
               Você aprova quem entra, pode desligar quando quiser e o banner leva para o WhatsApp ou o Instagram do
               patrocinador. <strong className="text-[var(--text)]">Sem patrocinador cadastrado e ligado, nada aparece
-              para o cliente</strong> — nenhum “anuncie aqui” no catálogo.
+              para o cliente</strong> — nenhum “anuncie aqui” no catálogo. O destino pode ser WhatsApp, Instagram ou o site do patrocinador.
             </p>
             <div className="mt-3 flex flex-wrap items-center gap-4 rounded-2xl bg-[var(--accent-soft)] p-4">
               <div>
@@ -4110,15 +4121,16 @@ function Admin({ settings, items, isOwner, onBack, onLogout }: { settings: Setti
                   className={field}>
                   <option value="whatsapp">WhatsApp do patrocinador</option>
                   <option value="instagram">Instagram do patrocinador</option>
+                  <option value="site">Site do patrocinador</option>
                 </select></label>
               <label className="text-sm font-semibold">
-                {form.sponsorLinkKind === "whatsapp" ? "WhatsApp do patrocinador (com DDD)" : "Instagram do patrocinador"}
-                <input aria-label={form.sponsorLinkKind === "whatsapp" ? "WhatsApp do patrocinador" : "Instagram do patrocinador"}
+                {form.sponsorLinkKind === "whatsapp" ? "WhatsApp do patrocinador (com DDD)" : form.sponsorLinkKind === "site" ? "Site do patrocinador (endereço completo)" : "Instagram do patrocinador"}
+                <input aria-label={form.sponsorLinkKind === "whatsapp" ? "WhatsApp do patrocinador" : form.sponsorLinkKind === "site" ? "Site do patrocinador" : "Instagram do patrocinador"}
                   {...FIELDS.saveSettings.sponsorLink}
                   value={form.sponsorLink} onChange={(e) => setForm({ ...form, sponsorLink: e.target.value })}
                   inputMode={form.sponsorLinkKind === "whatsapp" ? "tel" : "text"}
                   className={field}
-                  placeholder={form.sponsorLinkKind === "whatsapp" ? "Ex.: 5511999999999" : "Ex.: @farmaciadobairro"} /></label>
+                  placeholder={form.sponsorLinkKind === "whatsapp" ? "Ex.: 5511999999999" : form.sponsorLinkKind === "site" ? "Ex.: https://www.exemplo.com.br" : "Ex.: @farmaciadobairro"} /></label>
             </div>
             <div className="mt-4 flex flex-wrap items-center gap-4">
               {form.sponsorImageUrl ? (

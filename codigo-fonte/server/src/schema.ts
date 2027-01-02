@@ -51,7 +51,7 @@ export const settings = sqliteTable("settings", {
   sponsorName: text("sponsor_name").notNull().default(""),
   sponsorText: text("sponsor_text").notNull().default(""),
   sponsorImageUrl: text("sponsor_image_url").notNull().default(""),
-  sponsorLinkKind: text("sponsor_link_kind", { enum: ["whatsapp", "instagram"] }).notNull().default("whatsapp"),
+  sponsorLinkKind: text("sponsor_link_kind", { enum: ["whatsapp", "instagram", "site"] }).notNull().default("whatsapp"),
   sponsorLink: text("sponsor_link").notNull().default(""),
   sponsorClicks: integer("sponsor_clicks").notNull().default(0),
   sponsorLastClickAt: integer("sponsor_last_click_at"),
