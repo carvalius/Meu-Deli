@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { SafeAreaTopScrim, fileToBase64 } from "@hatch/space-sdk/client";
-import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Area, AreaChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { api, type ApiResponse } from "./api";
 import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
 import type { Actions } from "../../server/src/actions";
@@ -72,8 +72,8 @@ type OrderStatus = Order["status"];
 
 const PAYMENT_LABELS: Record<PaymentMethod, string> = {
   pix: "Pix",
-  credito_maquininha: "Cartão de crédito na maquininha",
-  debito_maquininha: "Cartão de débito na maquininha",
+  credito_maquininha: "Cartão de crédito na entrega (maquininha)",
+  debito_maquininha: "Cartão de débito na entrega (maquininha)",
   dinheiro: "Dinheiro",
 };
 /* Nomes de status ÚNICOS em todo o sistema (cardápio, confirmação, Admin,
@@ -2059,8 +2059,8 @@ function CheckoutSheet({ settings, entries, subtotal, account, onSaveAccount, re
         : "A loja ainda não cadastrou a chave Pix, por isso esta opção está desligada. Pague na maquininha ou em dinheiro.",
       disabled: !settings.hasPix,
     },
-    { value: "credito_maquininha", icon: "card", title: "Cartão de crédito", detail: "Somente na maquininha, na entrega ou retirada." },
-    { value: "debito_maquininha", icon: "card", title: "Cartão de débito", detail: "Somente na maquininha, na entrega ou retirada." },
+    { value: "credito_maquininha", icon: "card", title: "Cartão de crédito na entrega", detail: "Somente na maquininha, na entrega ou na retirada — nada de cartão online." },
+    { value: "debito_maquininha", icon: "card", title: "Cartão de débito na entrega", detail: "Somente na maquininha, na entrega ou na retirada — nada de cartão online." },
     { value: "dinheiro", icon: "banknote", title: "Dinheiro", detail: "Pague na entrega ou retirada. Informe se precisa de troco." },
   ];
 
@@ -3334,7 +3334,7 @@ function Admin({ settings, items, isOwner, onBack, onLogout }: { settings: Setti
   const [bannerPrice, setBannerPrice] = useState(fromCents(settings.bannerPriceCents));
   const [testCep, setTestCep] = useState("");
   const [adminSearch, setAdminSearch] = useState("");
-  const [tab, setTab] = useState<"pedidos" | "cardapio" | "loja">("pedidos");
+  const [tab, setTab] = useState<"pedidos" | "relatorios" | "cardapio" | "loja">("pedidos");
 
   const saveItem = useMutation({
     mutationFn: (d: Draft) => api.saveItem({
@@ -3449,7 +3449,7 @@ function Admin({ settings, items, isOwner, onBack, onLogout }: { settings: Setti
   const field = "mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-3 font-normal outline-none placeholder:text-[#8a838d] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/25";
 
   const promoItemAdmin = promoBannerItem(items);
-  const tabs = ([["pedidos", "dashboard", "Pedidos e vendas"], ["cardapio", "utensils", "Cardápio"], ["loja", "store", "Loja e pagamentos"]] as const);
+  const tabs = ([["pedidos", "dashboard", "Pedidos e vendas"], ["relatorios", "chart", "Relatórios"], ["cardapio", "utensils", "Cardápio"], ["loja", "store", "Loja e pagamentos"]] as const);
   return (
     <div className="mx-auto w-full max-w-6xl px-4 pb-16 sm:px-6">
       <SafeAreaTopScrim backgroundColor="var(--bg)" />
@@ -3459,7 +3459,7 @@ function Admin({ settings, items, isOwner, onBack, onLogout }: { settings: Setti
           <p className="mt-3 font-mono text-xs font-bold uppercase tracking-wide text-white/85">Acesso do dono · #admin</p>
           <h1 className="mt-1 font-[family-name:var(--font-display)] text-2xl font-extrabold tracking-tight">Admin — dono da loja</h1>
           <p className="mt-1.5 text-sm leading-relaxed text-white/85">
-            Dashboard de vendas, cardápio, configurações e chave Pix — só o dono.
+            Dashboard de vendas, relatórios financeiros, cardápio, configurações e chave Pix — só o dono.
           </p>
           <div className="mt-4 flex items-center gap-3">
             <StoreAvatar settings={settings} className="h-11 w-11 shrink-0 text-base" />
@@ -3482,7 +3482,9 @@ function Admin({ settings, items, isOwner, onBack, onLogout }: { settings: Setti
       {!isOwner && <p role="alert" className="mb-4 rounded-2xl bg-[var(--accent)]/10 p-4 text-sm font-semibold text-[var(--accent)]">Você está vendo a demonstração; salvar alterações é exclusivo do dono do catálogo.</p>}
       {notice && <p role="status" className="mb-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 text-sm font-semibold">{notice}</p>}
 
-      {tab === "pedidos" && <OrdersDashboard settings={settings} isOwner={isOwner} />}
+      {tab === "pedidos" && <OrdersDashboard settings={settings} isOwner={isOwner} onOpenReports={() => setTab("relatorios")} />}
+
+      {tab === "relatorios" && <Reports settings={settings} isOwner={isOwner} />}
 
       {tab === "cardapio" && (
       <section aria-label="Itens do cardápio" className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5">
@@ -4085,7 +4087,7 @@ function Admin({ settings, items, isOwner, onBack, onLogout }: { settings: Setti
 
 /* ---------------- Dashboard de pedidos ---------------- */
 
-function OrdersDashboard({ settings, isOwner }: { settings: Settings; isOwner: boolean }) {
+function OrdersDashboard({ settings, isOwner, onOpenReports }: { settings: Settings; isOwner: boolean; onOpenReports: () => void }) {
   const queryClient = useQueryClient();
   const [statusFilter, setStatusFilter] = useState<OrderStatus | "todos">("todos");
   const [soundOn, setSoundOn] = useState(false);
@@ -4201,6 +4203,32 @@ function OrdersDashboard({ settings, isOwner }: { settings: Settings; isOwner: b
         ))}
       </section>
 
+      {/* Meta diária de vendas (financeiro do dono; a Cozinha não vê).
+          Sem meta definida, convite neutro — nada de vermelho. */}
+      <section aria-label="Meta de vendas de hoje" className="mt-4 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5">
+        {settings.dailyGoalCents > 0 ? (
+          <>
+            <GoalProgress soldCents={soldToday} goalCents={settings.dailyGoalCents}
+              title="Meta de hoje" soldLabel="Vendido hoje" />
+            <button type="button" onClick={onOpenReports}
+              className="mt-3 inline-flex min-h-11 items-center gap-1.5 rounded-full border border-[var(--border)] px-4 py-2 text-sm font-bold text-[var(--accent)]">
+              <FlatIcon name="chart" className="h-4 w-4" /> Ver relatórios e ajustar a meta
+            </button>
+          </>
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="min-w-0 flex-1 text-sm leading-relaxed text-[var(--dim)]">
+              <strong className="text-[var(--text)]">Meta diária de vendas:</strong> defina um valor
+              (ex.: R$ 1.000,00 por dia) e acompanhe aqui se o dia está acima ou abaixo da meta.
+            </p>
+            <button type="button" onClick={onOpenReports}
+              className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-[var(--accent)] px-5 py-2.5 text-sm font-extrabold text-[var(--on-accent)]">
+              <FlatIcon name="chart" className="h-4 w-4" /> Definir meta nos Relatórios
+            </button>
+          </div>
+        )}
+      </section>
+
       {valid.some((o) => o.hasUnpriced) && (
         <p role="alert" className="mt-3 rounded-2xl bg-[#fef3c7] p-3.5 text-sm font-semibold leading-relaxed text-[#92400e]">
           Atenção: há pedido com <strong>total parcial</strong> (item com preço a confirmar
@@ -4304,9 +4332,13 @@ function OrdersDashboard({ settings, isOwner }: { settings: Settings; isOwner: b
                   <div className="mt-3">
                     <OrderTimeline status={o.status} fulfillment={o.fulfillment} />
                   </div>
-                  <p className="mt-2 text-sm">
-                    <strong>{o.customerName}</strong> ·{" "}
-                    <a href={`tel:${o.customerPhone.replace(/\D/g, "")}`} className="font-semibold text-[var(--accent)] underline">{o.customerPhone}</a>
+                  <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+                    <strong>{o.customerName}</strong>
+                    {o.customerPhone ? (
+                      <a href={`tel:${o.customerPhone.replace(/\D/g, "")}`} className="font-semibold text-[var(--accent)] underline">{o.customerPhone}</a>
+                    ) : (
+                      <span className="text-[var(--dim)]">sem telefone</span>
+                    )}
                   </p>
                   <p className="text-sm text-[var(--dim)]">
                     {o.fulfillment === "entrega"
@@ -4417,3 +4449,738 @@ function OrdersDashboard({ settings, isOwner }: { settings: Settings; isOwner: b
     </div>
   );
 }
+
+/* ---------------- Relatórios financeiros (só Admin do dono) ----------------
+   Resumo do período + rankings (itens/sabores, bairros, meios de
+   pagamento) com filtros combináveis. Pedidos cancelados ficam fora.
+   A Cozinha não tem acesso a esta aba nem a estes números. */
+
+type ReportPeriod = "hoje" | "ontem" | "7dias" | "mes" | "personalizado";
+type PaymentGroup = "pix" | "credito" | "debito" | "dinheiro" | "cartao_nao_especificado";
+
+/* Crédito e débito separados (checkout grava o tipo no pedido).
+   Pedido antigo com "cartão" genérico cai em "Cartão (não especificado)".
+   Cores da pizza em harmonia com a framboesa #C2184F. */
+const PAYMENT_GROUPS: { value: PaymentGroup; label: string; icon: IconName; color: string }[] = [
+  { value: "pix", label: "Pix", icon: "pix", color: "#c2184f" },
+  { value: "credito", label: "Cartão de crédito na entrega", icon: "card", color: "#e85d8a" },
+  { value: "debito", label: "Cartão de débito na entrega", icon: "card", color: "#8e0e3b" },
+  { value: "dinheiro", label: "Dinheiro", icon: "banknote", color: "#f2a7c3" },
+  { value: "cartao_nao_especificado", label: "Cartão (não especificado)", icon: "card", color: "#b9a8b0" },
+];
+
+function paymentGroupOf(method: string): PaymentGroup {
+  if (method === "pix") return "pix";
+  if (method === "dinheiro") return "dinheiro";
+  if (method === "credito_maquininha" || method === "credito") return "credito";
+  if (method === "debito_maquininha" || method === "debito") return "debito";
+  return "cartao_nao_especificado";
+}
+
+/** Bairro do pedido para o relatório: retirada e pedido antigo sem
+    bairro têm rótulo próprio, nunca somem do ranking. */
+function neighborhoodLabelOf(o: Order): string {
+  if (o.fulfillment === "retirada") return "Retirada no balcão";
+  const clean = o.addressNeighborhood.trim().replace(/\s+/g, " ");
+  return clean || "Sem bairro informado";
+}
+
+const pctText = (pct: number) =>
+  `${pct.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
+
+function dateInputValue(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+function parseDateInput(value: string): Date | null {
+  const parts = value.split("-").map(Number);
+  const [y = 0, m = 0, d = 0] = parts;
+  if (!y || !m || !d) return null;
+  const date = new Date(y, m - 1, d);
+  return date.getFullYear() === y && date.getMonth() === m - 1 && date.getDate() === d ? date : null;
+}
+
+/** Indicador da meta: barra de progresso, % atingido e texto claro —
+    verde ao atingir/passar, vermelho abaixo (nunca só a cor). */
+function GoalProgress({ soldCents, goalCents, title, soldLabel }: {
+  soldCents: number;
+  goalCents: number;
+  title: string;
+  soldLabel: string;
+}) {
+  const pct = goalCents > 0 ? (soldCents / goalCents) * 100 : 0;
+  const reached = soldCents >= goalCents;
+  const diff = Math.abs(soldCents - goalCents);
+  const color = reached ? "#128c4b" : "#dc2626";
+  const soft = reached ? "#dcfce7" : "#fee2e2";
+  const textColor = reached ? "#14532d" : "#7f1d1d";
+  return (
+    <div>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <h3 className="flex items-center gap-2 font-[family-name:var(--font-display)] text-lg font-extrabold">
+          <span aria-hidden className="grid h-8 w-8 place-items-center rounded-full" style={{ backgroundColor: soft, color }}>
+            <FlatIcon name="chart" className="h-4 w-4" />
+          </span>
+          {title}: {brl(goalCents)}
+        </h3>
+        <p className="text-sm font-bold" style={{ color: textColor }}>
+          {reached ? `Meta batida! +${brl(diff)} acima da meta` : `Faltam ${brl(diff)} pra meta`}
+        </p>
+      </div>
+      <div className="mt-3 h-3 overflow-hidden rounded-full bg-[var(--border)]" role="progressbar"
+        aria-label={`${title}: ${pctText(pct)} atingido`}
+        aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, Math.round(pct))}>
+        <div className="h-full rounded-full transition-all" style={{ width: `${Math.min(100, pct)}%`, backgroundColor: color }} />
+      </div>
+      <p className="mt-2 text-sm font-semibold text-[var(--dim)]">
+        {soldLabel}: <strong className="text-[var(--text)]">{brl(soldCents)}</strong>
+        {" "}· <strong style={{ color: textColor }}>{pctText(pct)} da meta</strong>
+      </p>
+    </div>
+  );
+}
+
+type RankingRow = { key: string; label: string; detail: string; value: string; barPct: number };
+
+function RankingList({ title, icon, rows, emptyText, moreCount }: {
+  title: string;
+  icon: IconName;
+  rows: RankingRow[];
+  emptyText: string;
+  moreCount: number;
+}) {
+  return (
+    <section aria-label={title} className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5">
+      <h3 className="flex items-center gap-2 font-[family-name:var(--font-display)] text-lg font-extrabold">
+        <span aria-hidden className="grid h-8 w-8 place-items-center rounded-full bg-[var(--accent-soft)] text-[var(--accent)]">
+          <FlatIcon name={icon} className="h-4 w-4" />
+        </span>
+        {title}
+      </h3>
+      {rows.length === 0 ? (
+        <p className="mt-3 text-sm leading-relaxed text-[var(--dim)]">{emptyText}</p>
+      ) : (
+        <ol className="mt-4 space-y-3.5">
+          {rows.map((row, i) => (
+            <li key={row.key}>
+              <div className="flex items-baseline justify-between gap-2 text-sm">
+                <span className="min-w-0 font-semibold leading-snug">{i + 1}. {row.label}</span>
+                <span className="shrink-0 font-extrabold whitespace-nowrap">{row.value}</span>
+              </div>
+              <div className="mt-1 flex items-center gap-2">
+                <div className="h-2.5 min-w-0 flex-1 overflow-hidden rounded-full bg-[var(--accent-soft)]" aria-hidden>
+                  <div className="h-full rounded-full bg-[var(--accent)]" style={{ width: `${Math.max(2, Math.min(100, row.barPct))}%` }} />
+                </div>
+                <span className="shrink-0 text-xs font-semibold whitespace-nowrap text-[var(--dim)]">{row.detail}</span>
+              </div>
+            </li>
+          ))}
+        </ol>
+      )}
+      {moreCount > 0 && (
+        <p className="mt-3 text-xs font-semibold text-[var(--dim)]">
+          + {moreCount} {moreCount === 1 ? "outro item" : "outros itens"} fora do top 10 — use os filtros para detalhar.
+        </p>
+      )}
+    </section>
+  );
+}
+
+type DonutSlice = {
+  key: string;
+  label: string;
+  color: string;
+  /** Valor que dimensiona a fatia (centavos ou quantidade). */
+  value: number;
+  /** Linha da legenda: % + R$/qtd + pedidos. */
+  legend: string;
+};
+
+/** Gráfico de pizza (donut flat) com legenda completa — a legenda carrega
+    % e R$/qtd, nunca só a cor. */
+function DonutChart({ title, icon, slices, centerLabel, centerValue, emptyText, formatValue }: {
+  title: string;
+  icon: IconName;
+  slices: DonutSlice[];
+  centerLabel: string;
+  centerValue: string;
+  emptyText: string;
+  formatValue: (value: number) => string;
+}) {
+  const visible = slices.filter((s) => s.value > 0);
+  return (
+    <section aria-label={title} className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5">
+      <h3 className="flex items-center gap-2 font-[family-name:var(--font-display)] text-lg font-extrabold">
+        <span aria-hidden className="grid h-8 w-8 place-items-center rounded-full bg-[var(--accent-soft)] text-[var(--accent)]">
+          <FlatIcon name={icon} className="h-4 w-4" />
+        </span>
+        {title}
+      </h3>
+      {visible.length === 0 ? (
+        <p className="mt-3 text-sm leading-relaxed text-[var(--dim)]">{emptyText}</p>
+      ) : (
+        <>
+          <div className="relative mx-auto mt-2 h-48 max-w-60">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Tooltip formatter={(value, name) => [formatValue(Number(value)), String(name)]} />
+                <Pie data={visible} dataKey="value" nameKey="label" innerRadius="62%" outerRadius="92%"
+                  paddingAngle={2} stroke="#ffffff" strokeWidth={2} startAngle={90} endAngle={-270}>
+                  {visible.map((slice) => (
+                    <Cell key={slice.key} fill={slice.color} />
+                  ))}
+                </Pie>
+              </PieChart>
+            </ResponsiveContainer>
+            <div className="pointer-events-none absolute inset-0 grid place-items-center text-center" aria-hidden>
+              <div className="max-w-24">
+                <p className="text-[11px] font-bold uppercase tracking-wide text-[var(--dim)]">{centerLabel}</p>
+                <p className="font-[family-name:var(--font-display)] text-lg font-extrabold leading-tight">{centerValue}</p>
+              </div>
+            </div>
+          </div>
+          <ul className="mt-2 space-y-2">
+            {visible.map((slice) => (
+              <li key={slice.key} className="flex items-start gap-2.5 text-sm">
+                <span aria-hidden className="mt-1 h-3.5 w-3.5 shrink-0 rounded" style={{ backgroundColor: slice.color }} />
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold leading-snug">{slice.label}</span>
+                  <span className="block text-xs font-semibold text-[var(--dim)]">{slice.legend}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  );
+}
+
+function Reports({ settings, isOwner }: { settings: Settings; isOwner: boolean }) {
+  const queryClient = useQueryClient();
+  const [period, setPeriod] = useState<ReportPeriod>("hoje");
+  const [customStart, setCustomStart] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 6);
+    return dateInputValue(d);
+  });
+  const [customEnd, setCustomEnd] = useState(() => dateInputValue(new Date()));
+  const [paymentFilter, setPaymentFilter] = useState<PaymentGroup[]>([]);
+  const [neighborhoodFilter, setNeighborhoodFilter] = useState("");
+  const [itemFilter, setItemFilter] = useState("");
+  const [goalInput, setGoalInput] = useState(() => fromCents(settings.dailyGoalCents));
+  const [goalNotice, setGoalNotice] = useState("");
+  const [goalError, setGoalError] = useState("");
+
+  useEffect(() => {
+    setGoalInput(fromCents(settings.dailyGoalCents));
+  }, [settings.dailyGoalCents]);
+
+  const ordersQuery = useQuery({
+    queryKey: ["orders"],
+    queryFn: () => api.listOrders({}),
+    enabled: isOwner,
+    refetchInterval: 30000,
+  });
+
+  const saveGoal = useMutation({
+    mutationFn: (dailyGoalCents: number) => api.saveDailyGoal({ dailyGoalCents }),
+    onSuccess: (result) => {
+      setGoalError("");
+      setGoalNotice(result.dailyGoalCents > 0
+        ? `Meta diária salva: ${brl(result.dailyGoalCents)} por dia.`
+        : "Meta diária removida.");
+    },
+    onError: (e) => { setGoalNotice(""); setGoalError(e.message); },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["catalog"] }),
+  });
+
+  if (!isOwner) {
+    return (
+      <section aria-label="Relatórios financeiros" className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-6">
+        <h2 className="font-[family-name:var(--font-display)] text-2xl font-bold">Relatórios financeiros</h2>
+        <p className="mt-2 leading-relaxed text-[var(--dim)]">
+          Aqui o dono da loja vê o resumo do período (total vendido, pedidos, ticket médio e taxa de
+          entrega), os itens/sabores mais vendidos, os bairros com mais pedidos e os meios de pagamento,
+          com filtros por período, pagamento, bairro e sabor — além da meta diária de vendas.
+          É financeiro da loja: acesso exclusivo do dono do catálogo, a Cozinha não vê.
+        </p>
+      </section>
+    );
+  }
+  if (ordersQuery.isPending) {
+    return <p className="py-10 text-center text-[var(--dim)]">Carregando relatórios…</p>;
+  }
+  if (ordersQuery.error) {
+    return (
+      <p role="alert" className="rounded-2xl bg-[var(--accent)]/10 p-4 text-sm font-semibold text-[var(--accent)]">
+        Não foi possível carregar os pedidos para o relatório. {ordersQuery.error.message}
+      </p>
+    );
+  }
+
+  /* Período selecionado (datas locais da loja, fim exclusivo). */
+  const now = new Date();
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const dayMs = 24 * 60 * 60 * 1000;
+  let rangeStart = todayStart;
+  let rangeEnd = new Date(todayStart.getTime() + dayMs);
+  let rangeLabel = "Hoje";
+  let customInvalid = false;
+  if (period === "ontem") {
+    rangeStart = new Date(todayStart.getTime() - dayMs);
+    rangeEnd = todayStart;
+    rangeLabel = "Ontem";
+  } else if (period === "7dias") {
+    rangeStart = new Date(todayStart.getTime() - 6 * dayMs);
+    rangeLabel = "Últimos 7 dias (incluindo hoje)";
+  } else if (period === "mes") {
+    rangeStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    rangeLabel = "Este mês (até hoje)";
+  } else if (period === "personalizado") {
+    const start = parseDateInput(customStart);
+    const end = parseDateInput(customEnd);
+    if (!start || !end || start.getTime() > end.getTime()) {
+      customInvalid = true;
+    } else {
+      rangeStart = start;
+      rangeEnd = new Date(end.getTime() + dayMs);
+    }
+    rangeLabel = "Período personalizado";
+  }
+  const periodDays = Math.max(1, Math.round((rangeEnd.getTime() - rangeStart.getTime()) / dayMs));
+  const fmtDate = (d: Date) => d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
+  const rangeDates = customInvalid
+    ? ""
+    : periodDays === 1
+      ? fmtDate(rangeStart)
+      : `${fmtDate(rangeStart)} a ${fmtDate(new Date(rangeEnd.getTime() - dayMs))}`;
+
+  const orders = ordersQuery.data.orders;
+  const valid = orders.filter((o) => o.status !== "cancelado");
+  const periodOrders = customInvalid
+    ? []
+    : valid.filter((o) => o.createdAt >= rangeStart.getTime() && o.createdAt < rangeEnd.getTime());
+
+  /* Opções dos filtros vêm do período inteiro (antes dos demais filtros),
+     para a lista não mudar enquanto a pessoa combina os filtros. */
+  const neighborhoodOptions = Array.from(
+    periodOrders.reduce((map, o) => {
+      const label = neighborhoodLabelOf(o);
+      const key = norm(label);
+      const current = map.get(key);
+      map.set(key, { label: current?.label ?? label, count: (current?.count ?? 0) + 1 });
+      return map;
+    }, new Map<string, { label: string; count: number }>()),
+  ).map(([, v]) => v).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, "pt-BR"));
+
+  const itemOptions = Array.from(
+    periodOrders.reduce((map, o) => {
+      for (const l of o.lines) map.set(l.name, (map.get(l.name) ?? 0) + l.qty);
+      return map;
+    }, new Map<string, number>()),
+  ).map(([name, qty]) => ({ name, qty })).sort((a, b) => b.qty - a.qty || a.name.localeCompare(b.name, "pt-BR"));
+
+  const filtered = periodOrders.filter((o) =>
+    (paymentFilter.length === 0 || paymentFilter.includes(paymentGroupOf(o.paymentMethod)))
+    && (!neighborhoodFilter || norm(neighborhoodLabelOf(o)) === norm(neighborhoodFilter))
+    && (!itemFilter || o.lines.some((l) => l.name === itemFilter)));
+
+  /* Com filtro de item/sabor, o "total vendido" é a receita daquele item
+     (não o pedido inteiro); a taxa de entrega é a dos pedidos que contêm
+     o item. Sem filtro de item, vale o total do pedido. */
+  const orderRevenue = (o: Order) => itemFilter
+    ? o.lines.filter((l) => l.name === itemFilter).reduce((a, l) => a + l.qty * l.unitPriceCents, 0)
+    : o.totalCents;
+  const totalSold = filtered.reduce((a, o) => a + orderRevenue(o), 0);
+  const deliveryCollected = filtered.reduce((a, o) => a + o.deliveryFeeCents, 0);
+  const ticketMedio = filtered.length ? Math.round(totalSold / filtered.length) : 0;
+  const hasUnpriced = filtered.some((o) => o.hasUnpriced);
+  const filtersActive = paymentFilter.length > 0 || neighborhoodFilter !== "" || itemFilter !== "";
+
+  /* Meta: comparada com a venda do período inteiro (sem os filtros de
+     pagamento/bairro/item), proporcional aos dias do período. */
+  const periodTotal = periodOrders.reduce((a, o) => a + o.totalCents, 0);
+  const dailyGoal = settings.dailyGoalCents;
+  const periodGoal = dailyGoal * periodDays;
+
+  const itemRankingAll = Array.from(
+    filtered.reduce((map, o) => {
+      for (const l of o.lines) {
+        if (itemFilter && l.name !== itemFilter) continue;
+        const current = map.get(l.name) ?? { qty: 0, cents: 0 };
+        map.set(l.name, { qty: current.qty + l.qty, cents: current.cents + l.qty * l.unitPriceCents });
+      }
+      return map;
+    }, new Map<string, { qty: number; cents: number }>()),
+  ).map(([name, v]) => ({ name, ...v }))
+    .sort((a, b) => b.qty - a.qty || b.cents - a.cents);
+  const itemMaxQty = itemRankingAll[0]?.qty ?? 1;
+
+  const neighborhoodRankingAll = Array.from(
+    filtered.reduce((map, o) => {
+      const label = neighborhoodLabelOf(o);
+      const key = norm(label);
+      const current = map.get(key) ?? { label, count: 0, cents: 0 };
+      map.set(key, { label: current.label, count: current.count + 1, cents: current.cents + orderRevenue(o) });
+      return map;
+    }, new Map<string, { label: string; count: number; cents: number }>()),
+  ).map(([, v]) => v).sort((a, b) => b.count - a.count || b.cents - a.cents);
+  const neighborhoodMax = neighborhoodRankingAll[0]?.count ?? 1;
+
+  const paymentRanking = PAYMENT_GROUPS.map((group) => {
+    const groupOrders = filtered.filter((o) => paymentGroupOf(o.paymentMethod) === group.value);
+    const cents = groupOrders.reduce((a, o) => a + orderRevenue(o), 0);
+    return { ...group, count: groupOrders.length, cents, share: totalSold > 0 ? (cents / totalSold) * 100 : 0 };
+  }).filter((g) => g.count > 0).sort((a, b) => b.cents - a.cents);
+
+  /* Pizzas extras autorizadas pelo dono (além da de meios de pagamento):
+     (1) entrega x retirada e (2) top sabores + Outros, por quantidade. */
+  const fulfillmentSlices: DonutSlice[] = ([
+    { key: "entrega", label: "Entrega", color: "#c2184f", orders: filtered.filter((o) => o.fulfillment === "entrega") },
+    { key: "retirada", label: "Retirada no balcão", color: "#f2a7c3", orders: filtered.filter((o) => o.fulfillment === "retirada") },
+  ]).map((part) => {
+    const cents = part.orders.reduce((a, o) => a + orderRevenue(o), 0);
+    const share = totalSold > 0 ? (cents / totalSold) * 100 : 0;
+    return {
+      key: part.key,
+      label: part.label,
+      color: part.color,
+      value: cents,
+      legend: `${pctText(share)} · ${brl(cents)} · ${part.orders.length} ${part.orders.length === 1 ? "pedido" : "pedidos"}`,
+    };
+  });
+
+  const flavorColors = ["#c2184f", "#e85d8a", "#8e0e3b", "#f2a7c3", "#d6336c"];
+  const flavorTotalQty = itemRankingAll.reduce((a, r) => a + r.qty, 0);
+  const flavorTop = itemRankingAll.slice(0, 5);
+  const flavorRest = itemRankingAll.slice(5);
+  const flavorSlices: DonutSlice[] = [
+    ...flavorTop.map((row, i) => ({
+      key: row.name,
+      label: displayName(row.name),
+      color: flavorColors[i] ?? "#c2184f",
+      value: row.qty,
+      legend: `${flavorTotalQty > 0 ? pctText((row.qty / flavorTotalQty) * 100) : "0%"} · ${row.qty} un. · ${brl(row.cents)}`,
+    })),
+    ...(flavorRest.length > 0
+      ? [{
+          key: "__outros",
+          label: "Outros",
+          color: "#b9a8b0",
+          value: flavorRest.reduce((a, r) => a + r.qty, 0),
+          legend: `${flavorTotalQty > 0 ? pctText((flavorRest.reduce((a, r) => a + r.qty, 0) / flavorTotalQty) * 100) : "0%"} · ${flavorRest.reduce((a, r) => a + r.qty, 0)} un. · ${brl(flavorRest.reduce((a, r) => a + r.cents, 0))}`,
+        }]
+      : []),
+  ];
+
+  /* Seletor principal bem visível: Dia / Semana / Mês.
+     Ontem e Personalizado ficam como opções secundárias logo abaixo. */
+  const mainPeriods: { value: ReportPeriod; label: string; detail: string }[] = [
+    { value: "hoje", label: "Dia", detail: "hoje" },
+    { value: "7dias", label: "Semana", detail: "últimos 7 dias" },
+    { value: "mes", label: "Mês", detail: "este mês" },
+  ];
+  const secondaryPeriods: { value: ReportPeriod; label: string }[] = [
+    { value: "ontem", label: "Ontem" },
+    { value: "personalizado", label: "Personalizado" },
+  ];
+  const pickPeriod = (value: ReportPeriod) => {
+    setPeriod(value);
+    setPaymentFilter([]);
+    setNeighborhoodFilter("");
+    setItemFilter("");
+  };
+
+  const field = "mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-3 font-normal outline-none placeholder:text-[#8a838d] focus:border-[var(--accent)]";
+  const kpis: [IconName, string, string][] = [
+    ["wallet", "Total vendido", brl(totalSold)],
+    ["receiptCheck", "Pedidos", String(filtered.length)],
+    ["ticket", "Ticket médio", filtered.length ? brl(ticketMedio) : "—"],
+    ["bike", "Taxa de entrega arrecadada", brl(deliveryCollected)],
+  ];
+
+  const togglePayment = (group: PaymentGroup) =>
+    setPaymentFilter((current) =>
+      current.includes(group) ? current.filter((g) => g !== group) : [...current, group]);
+
+  const submitGoal = () => {
+    const cents = toCents(goalInput);
+    if (cents <= 0) {
+      setGoalNotice("");
+      setGoalError("Informe um valor maior que zero para a meta diária (ex.: 1.000,00) ou use “Remover meta”.");
+      return;
+    }
+    saveGoal.mutate(cents);
+  };
+
+  return (
+    <div>
+      <section aria-label="Relatórios financeiros" className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5">
+        <h2 className="flex items-center gap-2.5 font-[family-name:var(--font-display)] text-2xl font-extrabold tracking-tight">
+          <span aria-hidden className="grid h-10 w-10 place-items-center rounded-2xl bg-[var(--accent-soft)] text-[var(--accent)]">
+            <FlatIcon name="chart" className="h-5 w-5" />
+          </span>
+          Relatórios
+        </h2>
+        <p className="mt-1.5 text-sm leading-relaxed text-[var(--dim)]">
+          Resumo financeiro do período: o que vendeu mais, quais bairros pediram mais e como os
+          clientes pagaram. Financeiro do dono — a Cozinha não vê esta aba.
+        </p>
+
+        <div className="mt-4 grid grid-cols-3 gap-1.5 rounded-3xl border border-[var(--border)] bg-[var(--accent-soft)] p-1.5"
+          role="group" aria-label="Período do relatório: dia, semana ou mês">
+          {mainPeriods.map((chip) => (
+            <button key={chip.value} type="button" aria-pressed={period === chip.value}
+              aria-label={`Período: ${chip.label} (${chip.detail})`}
+              onClick={() => pickPeriod(chip.value)}
+              className={`min-h-14 rounded-2xl px-2 py-2.5 ${period === chip.value ? "bg-[var(--accent)] text-white" : "bg-white text-[var(--text)]"}`}>
+              <span className="block font-[family-name:var(--font-display)] text-lg font-extrabold leading-tight">{chip.label}</span>
+              <span className={`block text-xs font-bold ${period === chip.value ? "text-white/85" : "text-[var(--dim)]"}`}>{chip.detail}</span>
+            </button>
+          ))}
+        </div>
+        <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Outros períodos do relatório">
+          {secondaryPeriods.map((chip) => (
+            <button key={chip.value} type="button" aria-pressed={period === chip.value}
+              onClick={() => pickPeriod(chip.value)}
+              className={`min-h-11 rounded-full px-4 py-2 text-sm font-bold ${period === chip.value ? "bg-[var(--accent)] text-white" : "border border-[var(--border)] text-[var(--dim)]"}`}>
+              {chip.label}
+            </button>
+          ))}
+        </div>
+        {period === "personalizado" && (
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <label className="text-sm font-semibold">Data inicial
+              <input type="date" aria-label="Data inicial do período" value={customStart}
+                onChange={(e) => setCustomStart(e.target.value)} className={field} />
+            </label>
+            <label className="text-sm font-semibold">Data final
+              <input type="date" aria-label="Data final do período" value={customEnd}
+                onChange={(e) => setCustomEnd(e.target.value)} className={field} />
+            </label>
+          </div>
+        )}
+        {customInvalid ? (
+          <p role="alert" className="mt-3 rounded-2xl bg-[var(--accent)]/10 p-3.5 text-sm font-semibold text-[var(--accent)]">
+            Confira as datas: a data inicial precisa ser igual ou anterior à data final.
+          </p>
+        ) : (
+          <p className="mt-3 text-sm font-semibold text-[var(--dim)]">
+            {rangeLabel} · {rangeDates} · {periodDays} {periodDays === 1 ? "dia" : "dias"}
+          </p>
+        )}
+      </section>
+
+      {/* Meta diária de vendas + indicador do período */}
+      <section aria-label="Meta de vendas" className="mt-4 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5">
+        {dailyGoal > 0 && !customInvalid ? (
+          <>
+            <GoalProgress soldCents={periodTotal} goalCents={periodGoal}
+              title={periodDays === 1 ? "Meta do dia" : "Meta do período"}
+              soldLabel="Vendido no período (sem os filtros abaixo)" />
+            <p className="mt-1.5 text-xs font-semibold leading-relaxed text-[var(--dim)]">
+              {periodDays === 1
+                ? `Meta diária de ${brl(dailyGoal)}.`
+                : `Meta proporcional: ${brl(dailyGoal)}/dia × ${periodDays} dias do período.`}
+              {" "}Verde ao atingir ou passar da meta; vermelho enquanto estiver abaixo.
+            </p>
+          </>
+        ) : (
+          <p className="text-sm leading-relaxed text-[var(--dim)]">
+            <strong className="text-[var(--text)]">Meta diária de vendas:</strong> defina um valor
+            (ex.: R$ 1.000,00 por dia) para acompanhar se cada período está acima ou abaixo da meta.
+            Em períodos maiores que um dia, a meta é proporcional (meta diária × dias do período).
+          </p>
+        )}
+        <div className="mt-4 flex flex-wrap items-end gap-2.5">
+          <label className="min-w-44 flex-1 text-sm font-semibold sm:max-w-56">Meta diária de vendas (R$)
+            <input aria-label="Meta diária de vendas em reais" value={goalInput}
+              onChange={(e) => { setGoalInput(e.target.value); setGoalError(""); }}
+              inputMode="decimal" placeholder="Ex.: 1.000,00" className={field} />
+          </label>
+          <button type="button" onClick={submitGoal} disabled={saveGoal.isPending}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-[var(--accent)] px-5 py-3 text-sm font-extrabold text-[var(--on-accent)] disabled:opacity-60">
+            <FlatIcon name="check" className="h-4 w-4" /> {saveGoal.isPending ? "Salvando…" : "Salvar meta"}
+          </button>
+          {dailyGoal > 0 && (
+            <button type="button" onClick={() => saveGoal.mutate(0)} disabled={saveGoal.isPending}
+              className="inline-flex min-h-11 items-center rounded-full border border-[var(--border)] px-4 py-3 text-sm font-bold text-[var(--dim)] disabled:opacity-60">
+              Remover meta
+            </button>
+          )}
+        </div>
+        {goalNotice && <p role="status" className="mt-3 text-sm font-semibold text-[#14532d]">{goalNotice}</p>}
+        {goalError && <p role="alert" className="mt-3 text-sm font-semibold text-[var(--accent)]">{goalError}</p>}
+      </section>
+
+      {/* Filtros combináveis */}
+      <section aria-label="Filtros do relatório" className="mt-4 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="flex items-center gap-2 font-[family-name:var(--font-display)] text-lg font-extrabold">
+            <span aria-hidden className="grid h-8 w-8 place-items-center rounded-full bg-[var(--accent-soft)] text-[var(--accent)]">
+              <FlatIcon name="sliders" className="h-4 w-4" />
+            </span>
+            Filtrar por
+          </h3>
+          {filtersActive && (
+            <button type="button"
+              onClick={() => { setPaymentFilter([]); setNeighborhoodFilter(""); setItemFilter(""); }}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-[var(--border)] px-4 py-2 text-sm font-bold text-[var(--accent)]">
+              <FlatIcon name="x" className="h-4 w-4" /> Limpar filtros
+            </button>
+          )}
+        </div>
+        <p className="mt-1 text-sm text-[var(--dim)]">
+          Combine meio de pagamento, bairro e item/sabor — o resumo e os rankings recalculam na hora.
+        </p>
+        <p className="mt-4 text-sm font-semibold">Meio de pagamento</p>
+        <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Filtrar por meio de pagamento">
+          {PAYMENT_GROUPS.filter((group) =>
+            group.value !== "cartao_nao_especificado"
+            || periodOrders.some((o) => paymentGroupOf(o.paymentMethod) === "cartao_nao_especificado"),
+          ).map((group) => (
+            <button key={group.value} type="button" aria-pressed={paymentFilter.includes(group.value)}
+              onClick={() => togglePayment(group.value)}
+              className={`inline-flex min-h-11 items-center gap-1.5 rounded-full px-4 py-2 text-sm font-bold ${paymentFilter.includes(group.value) ? "bg-[var(--accent)] text-white" : "border border-[var(--border)] text-[var(--dim)]"}`}>
+              <FlatIcon name={group.icon} className="h-4 w-4" /> {group.label}
+            </button>
+          ))}
+        </div>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          <label className="text-sm font-semibold">Bairro
+            <select aria-label="Filtrar por bairro" value={neighborhoodFilter}
+              onChange={(e) => setNeighborhoodFilter(e.target.value)} className={field}>
+              <option value="">Todos os bairros</option>
+              {neighborhoodFilter && !neighborhoodOptions.some((o) => norm(o.label) === norm(neighborhoodFilter)) && (
+                <option value={neighborhoodFilter}>{neighborhoodFilter}</option>
+              )}
+              {neighborhoodOptions.map((option) => (
+                <option key={norm(option.label)} value={option.label}>
+                  {option.label} ({option.count} {option.count === 1 ? "pedido" : "pedidos"})
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="text-sm font-semibold">Item / sabor
+            <select aria-label="Filtrar por item ou sabor" value={itemFilter}
+              onChange={(e) => setItemFilter(e.target.value)} className={field}>
+              <option value="">Todos os itens</option>
+              {itemFilter && !itemOptions.some((o) => o.name === itemFilter) && (
+                <option value={itemFilter}>{displayName(itemFilter)}</option>
+              )}
+              {itemOptions.map((option) => (
+                <option key={option.name} value={option.name}>
+                  {displayName(option.name)} ({option.qty} un.)
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        {itemFilter && (
+          <p className="mt-3 text-xs font-semibold leading-relaxed text-[var(--dim)]">
+            Com o item “{displayName(itemFilter)}” filtrado, o total vendido é a receita desse item
+            nos pedidos do recorte; a taxa de entrega é a dos pedidos que contêm o item.
+          </p>
+        )}
+      </section>
+
+      {/* Resumo do recorte */}
+      <section aria-label="Resumo do período" className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {kpis.map(([icon, label, value]) => (
+          <div key={label} className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-4">
+            <span aria-hidden className="grid h-9 w-9 place-items-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)]">
+              <FlatIcon name={icon} className="h-5 w-5" />
+            </span>
+            <p className="mt-2.5 text-[13px] font-semibold text-[var(--dim)]">{label}</p>
+            <p className="mt-0.5 font-[family-name:var(--font-display)] text-[22px] font-extrabold leading-tight">{value}</p>
+          </div>
+        ))}
+      </section>
+      {hasUnpriced && (
+        <p role="alert" className="mt-3 rounded-2xl bg-[#fef3c7] p-3.5 text-sm font-semibold leading-relaxed text-[#92400e]">
+          Atenção: há pedido com <strong>total parcial</strong> neste recorte (item com preço a
+          confirmar ainda não somado). Os valores só fecham quando a loja confirmar o valor final.
+        </p>
+      )}
+      {filtered.length === 0 && !customInvalid && (
+        <p className="mt-4 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-6 text-center text-[var(--dim)]">
+          Nenhum pedido neste recorte. Troque o período ou limpe os filtros para ver as vendas.
+        </p>
+      )}
+
+      <div className="mt-4 grid gap-4 lg:grid-cols-3">
+        <RankingList
+          title="Itens / sabores mais vendidos"
+          icon="utensils"
+          emptyText="Nenhum item vendido neste recorte."
+          moreCount={Math.max(0, itemRankingAll.length - 10)}
+          rows={itemRankingAll.slice(0, 10).map((row) => ({
+            key: row.name,
+            label: displayName(row.name),
+            detail: `${row.qty} un.`,
+            value: brl(row.cents),
+            barPct: (row.qty / itemMaxQty) * 100,
+          }))}
+        />
+        <RankingList
+          title="Bairros com mais pedidos"
+          icon="mapPin"
+          emptyText="Nenhum pedido neste recorte."
+          moreCount={Math.max(0, neighborhoodRankingAll.length - 10)}
+          rows={neighborhoodRankingAll.slice(0, 10).map((row) => ({
+            key: norm(row.label),
+            label: row.label,
+            detail: `${row.count} ${row.count === 1 ? "pedido" : "pedidos"}`,
+            value: brl(row.cents),
+            barPct: (row.count / neighborhoodMax) * 100,
+          }))}
+        />
+        <DonutChart
+          title="Meios de pagamento"
+          icon="wallet"
+          emptyText="Nenhum pagamento neste recorte."
+          centerLabel="Total"
+          centerValue={brl(totalSold)}
+          formatValue={(value) => brl(value)}
+          slices={paymentRanking.map((row) => ({
+            key: row.value,
+            label: row.label,
+            color: row.color,
+            value: row.cents,
+            legend: `${pctText(row.share)} · ${brl(row.cents)} · ${row.count} ${row.count === 1 ? "pedido" : "pedidos"}`,
+          }))}
+        />
+      </div>
+
+      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+        <DonutChart
+          title="Entrega x retirada"
+          icon="bike"
+          emptyText="Nenhum pedido neste recorte."
+          centerLabel="Pedidos"
+          centerValue={String(filtered.length)}
+          formatValue={(value) => brl(value)}
+          slices={fulfillmentSlices}
+        />
+        <DonutChart
+          title="Sabores mais vendidos (participação)"
+          icon="utensils"
+          emptyText="Nenhum item vendido neste recorte."
+          centerLabel="Unidades"
+          centerValue={String(flavorTotalQty)}
+          formatValue={(value) => `${value} un.`}
+          slices={flavorSlices}
+        />
+      </div>
+
+      <p className="mt-4 text-xs font-semibold leading-relaxed text-[var(--dim)]">
+        Pedidos cancelados ficam fora do relatório. Retiradas entram no ranking de bairros como
+        “Retirada no balcão” e pedidos antigos sem bairro como “Sem bairro informado”.
+        Relatório calculado sobre os pedidos registrados no painel (últimos 300).
+      </p>
+    </div>
+  );
+}
+

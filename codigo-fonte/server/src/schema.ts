@@ -55,6 +55,11 @@ export const settings = sqliteTable("settings", {
   sponsorLink: text("sponsor_link").notNull().default(""),
   sponsorClicks: integer("sponsor_clicks").notNull().default(0),
   sponsorLastClickAt: integer("sponsor_last_click_at"),
+  /* Meta diária de vendas do lojista (centavos; 0 = sem meta definida).
+     Só aparece no Admin (Relatórios e KPI de vendido hoje) — a Cozinha
+     não vê financeiro. Em períodos maiores, a meta é proporcional:
+     meta diária × dias do período. */
+  dailyGoalCents: integer("daily_goal_cents").notNull().default(0),
 });
 
 export const items = sqliteTable("items", {

@@ -58,6 +58,7 @@ const settingsShape = z.object({
   sponsorLink: z.string(),
   sponsorClicks: z.number(),
   sponsorLastClickAt: z.number().nullable(),
+  dailyGoalCents: z.number(),
 });
 
 const paymentMethodShape = z.enum(["pix", "credito_maquininha", "debito_maquininha", "dinheiro"]);
@@ -336,6 +337,7 @@ const seedSettings = {
   sponsorLink: "",
   sponsorClicks: 0,
   sponsorLastClickAt: null,
+  dailyGoalCents: 0,
 };
 
 export const Actions = {
@@ -389,6 +391,8 @@ export const Actions = {
               // Cliques do patrocinador são dado comercial da loja: só o dono vê.
               sponsorClicks: isOwner ? s.sponsorClicks : 0,
               sponsorLastClickAt: isOwner ? s.sponsorLastClickAt : null,
+              // Meta de vendas é financeiro da loja: só o dono vê.
+              dailyGoalCents: isOwner ? s.dailyGoalCents : 0,
             }
           : null,
         // Rodízio é só presencial (banner de reserva): nunca volta como
@@ -503,6 +507,7 @@ export const Actions = {
       sponsorImageUrl: z.string().trim().max(600),
       sponsorLinkKind: z.enum(["whatsapp", "instagram"]),
       sponsorLink: z.string().trim().max(200),
+      dailyGoalCents: z.number().int().min(0).max(100000000),
     }),
     response: z.object({ ok: z.boolean() }),
     async handler(ctx, args) {
@@ -837,6 +842,25 @@ export const Actions = {
         .where(eq(schema.settings.id, 1));
       ctx.invalidateQueries();
       return { ok: true };
+    },
+  }),
+
+  saveDailyGoal: defineAction({
+    description: "Define ou remove a meta diária de vendas do lojista (0 remove; área do lojista).",
+    request: z.object({
+      dailyGoalCents: z.number().int().min(0).max(100000000),
+    }),
+    response: z.object({ ok: z.boolean(), dailyGoalCents: z.number() }),
+    async handler(ctx, args) {
+      requireOwner(ctx);
+      const db = ctx.db<typeof schema>();
+      const [existing] = await db.select().from(schema.settings).limit(1);
+      if (!existing) throw new Error("A loja ainda não foi configurada.");
+      await db.update(schema.settings)
+        .set({ dailyGoalCents: args.dailyGoalCents })
+        .where(eq(schema.settings.id, 1));
+      ctx.invalidateQueries();
+      return { ok: true, dailyGoalCents: args.dailyGoalCents };
     },
   }),
 } satisfies ActionsModule;
