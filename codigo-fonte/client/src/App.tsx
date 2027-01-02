@@ -128,7 +128,7 @@ type IconName =
   | "mapPin" | "clock" | "bag" | "bike" | "store" | "card" | "banknote" | "pix"
   | "volume" | "bell" | "chefHat" | "receiptCheck" | "package" | "home"
   | "dashboard" | "utensils" | "sliders" | "shield" | "refresh" | "wallet"
-  | "chart" | "ticket" | "clipboard" | "user" | "logOut" | "pencil" | "trash" | "megaphone";
+  | "chart" | "ticket" | "clipboard" | "user" | "logOut" | "pencil" | "trash" | "megaphone" | "sparkles";
 
 const ICON_PATHS: Record<IconName, ReactNode> = {
   check: <path d="M4 12.5l5 5L20 6.5" />,
@@ -166,6 +166,7 @@ const ICON_PATHS: Record<IconName, ReactNode> = {
   pencil: (<><path d="M16.5 4.5l3 3L8 19l-4 1 1-4L16.5 4.5z" /><path d="M14.5 6.5l3 3" /></>),
   trash: (<><path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v5M14 11v5" /></>),
   megaphone: (<><path d="M3 10.5v3h3l11 5v-13l-11 5H3z" /><path d="M7 14.2V19a1.6 1.6 0 0 0 3.2 0v-3.4" /></>),
+  sparkles: (<><path d="M11 3.5l1.7 4.8 4.8 1.7-4.8 1.7L11 16.5l-1.7-4.8L4.5 10l4.8-1.7L11 3.5z" /><path d="M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8.8-2.2z" /></>),
 };
 
 function FlatIcon({ name, className = "h-5 w-5" }: { name: IconName; className?: string }) {
@@ -205,6 +206,16 @@ function StatusBadge({ status, fulfillment }: { status: OrderStatus; fulfillment
         <FlatIcon name={STATUS_ICONS[status]} className="h-3 w-3" />
       </span>
       {statusLabel(status, fulfillment)}
+    </span>
+  );
+}
+
+/** Selo discreto do Modo demonstração: pedido fictício nunca se mistura
+    com pedido real sem identificação (Admin, Relatórios e Cozinha). */
+function DemoBadge() {
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full border border-dashed border-[var(--accent)] bg-[var(--accent-soft)] px-2.5 py-1 align-middle text-[11px] font-extrabold uppercase tracking-wide text-[var(--accent-deep)]">
+      <FlatIcon name="sparkles" className="h-3.5 w-3.5" /> Demonstração
     </span>
   );
 }
@@ -3132,6 +3143,13 @@ function Kitchen({ settings, isOwner, onBack, onLogout }: {
       <div className="mt-3 rounded-3xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
         <SoundControls soundOn={soundOn} onToggle={setSoundOn} />
       </div>
+      {isOwner && settings.demoOrderCount > 0 && (
+        <p role="status" className="mt-3 flex flex-wrap items-center gap-2 rounded-3xl border border-dashed border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-3 text-sm font-semibold text-[var(--accent-deep)]">
+          <DemoBadge />
+          Modo demonstração ativo: {settings.demoOrderCount} pedidos fictícios no sistema para
+          apresentação. Os da fila levam o selo “Demonstração” — gerar/limpar é só no Admin do dono.
+        </p>
+      )}
 
       {lastNewOrder && (
         <div role="alert" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-3xl border-2 p-4"
@@ -3198,8 +3216,14 @@ function Kitchen({ settings, isOwner, onBack, onLogout }: {
               : "Nenhum pedido neste filtro. A cozinha está em dia."}
           </p>
         ) : (
+          <>
+          {visible.length > 60 && (
+            <p className="mt-4 text-sm font-semibold text-[var(--dim)]">
+              Mostrando os 60 pedidos mais recentes de {visible.length} neste filtro — use os filtros de status para detalhar.
+            </p>
+          )}
           <ul className="mt-5 grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {visible.map((o) => {
+            {visible.slice(0, 60).map((o) => {
               const c = STATUS_COLORS[o.status];
               const next = nextStatusOf(o);
               const isNew = lastNewOrder?.id === o.id;
@@ -3211,6 +3235,7 @@ function Kitchen({ settings, isOwner, onBack, onLogout }: {
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="font-[family-name:var(--font-display)] text-xl font-bold">
                         Pedido nº {o.id}
+                        {o.isDemo && <span className="ml-2"><DemoBadge /></span>}
                         <span className="ml-2 text-sm font-semibold text-[var(--dim)]">
                           {new Date(o.createdAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
                         </span>
@@ -3295,6 +3320,7 @@ function Kitchen({ settings, isOwner, onBack, onLogout }: {
               );
             })}
           </ul>
+          </>
         )}
         {updateStatus.error && (
           <p role="alert" className="mt-3 text-sm font-semibold text-[var(--accent)]">{updateStatus.error.message}</p>
@@ -3355,7 +3381,7 @@ function Admin({ settings, items, isOwner, onBack, onLogout }: { settings: Setti
   });
   const saveSettings = useMutation({
     mutationFn: () => {
-      const { hasPix: _hasPix, deliveryConfigIsExample: _isExample, sponsorClicks: _clicks, sponsorLastClickAt: _lastClick, ...rest } = form;
+      const { hasPix: _hasPix, deliveryConfigIsExample: _isExample, sponsorClicks: _clicks, sponsorLastClickAt: _lastClick, dailyGoalCents: _goal, dailyGoalIsExample: _goalExample, demoOrderCount: _demoCount, ...rest } = form;
       return api.saveSettings({
         ...rest,
         deliveryFeeCents: toCents(deliveryFee),
@@ -4191,6 +4217,19 @@ function OrdersDashboard({ settings, isOwner, onOpenReports }: { settings: Setti
           </div>
         )}
       </div>
+      {settings.demoOrderCount > 0 && (
+        <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-dashed border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-3.5">
+          <p className="flex min-w-0 flex-wrap items-center gap-2 text-sm font-semibold text-[var(--accent-deep)]">
+            <DemoBadge />
+            Modo demonstração ativo: os números abaixo incluem {settings.demoOrderCount} pedidos
+            fictícios gerados para apresentação — não são vendas reais.
+          </p>
+          <button type="button" onClick={onOpenReports}
+            className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-[var(--accent)] bg-white px-4 py-2 text-sm font-extrabold text-[var(--accent-deep)]">
+            <FlatIcon name="chart" className="h-4 w-4" /> Gerenciar nos Relatórios
+          </button>
+        </div>
+      )}
       <section aria-label="Resumo de vendas" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         {kpis.map(([icon, label, value]) => (
           <div key={label} className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-4">
@@ -4210,6 +4249,11 @@ function OrdersDashboard({ settings, isOwner, onOpenReports }: { settings: Setti
           <>
             <GoalProgress soldCents={soldToday} goalCents={settings.dailyGoalCents}
               title="Meta de hoje" soldLabel="Vendido hoje" />
+            {settings.dailyGoalIsExample && (
+              <p className="mt-2 text-xs font-bold text-[var(--accent-deep)]">
+                Meta de exemplo da demonstração ({brl(settings.dailyGoalCents)}/dia) — ajuste nos Relatórios quando quiser.
+              </p>
+            )}
             <button type="button" onClick={onOpenReports}
               className="mt-3 inline-flex min-h-11 items-center gap-1.5 rounded-full border border-[var(--border)] px-4 py-2 text-sm font-bold text-[var(--accent)]">
               <FlatIcon name="chart" className="h-4 w-4" /> Ver relatórios e ajustar a meta
@@ -4312,8 +4356,14 @@ function OrdersDashboard({ settings, isOwner, onOpenReports }: { settings: Setti
               : "Nenhum pedido com esse status."}
           </p>
         ) : (
+          <>
+          {visible.length > 80 && (
+            <p className="mt-4 text-sm font-semibold text-[var(--dim)]">
+              Mostrando os 80 pedidos mais recentes de {visible.length} neste filtro — use os filtros de status para detalhar.
+            </p>
+          )}
           <ul className="mt-4 space-y-3">
-            {visible.map((o) => {
+            {visible.slice(0, 80).map((o) => {
               const next = nextStatusOf(o);
               const c = STATUS_COLORS[o.status];
               return (
@@ -4323,6 +4373,7 @@ function OrdersDashboard({ settings, isOwner, onOpenReports }: { settings: Setti
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="font-[family-name:var(--font-display)] text-lg font-bold">
                       Pedido nº {o.id}
+                      {o.isDemo && <span className="ml-2"><DemoBadge /></span>}
                       <span className="ml-2 text-sm font-semibold text-[var(--dim)]">
                         {new Date(o.createdAt).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
                       </span>
@@ -4334,7 +4385,9 @@ function OrdersDashboard({ settings, isOwner, onOpenReports }: { settings: Setti
                   </div>
                   <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
                     <strong>{o.customerName}</strong>
-                    {o.customerPhone ? (
+                    {o.isDemo ? (
+                      <span className="text-[var(--dim)]">{o.customerPhone} (telefone fictício)</span>
+                    ) : o.customerPhone ? (
                       <a href={`tel:${o.customerPhone.replace(/\D/g, "")}`} className="font-semibold text-[var(--accent)] underline">{o.customerPhone}</a>
                     ) : (
                       <span className="text-[var(--dim)]">sem telefone</span>
@@ -4377,12 +4430,14 @@ function OrdersDashboard({ settings, isOwner, onOpenReports }: { settings: Setti
                         Avançar: {statusLabel(next, o.fulfillment)}
                       </button>
                     )}
-                    <a href={waLink(o.customerPhone, customerWhatsAppMessage(o, settings))}
-                      target="_blank" rel="noreferrer"
-                      aria-label={`Enviar confirmação do pedido ${o.id} no WhatsApp de ${o.customerName}`}
-                      className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[#128c4b] px-4 py-2.5 text-sm font-bold text-white">
-                      <SocialIcon network="whatsapp" /> WhatsApp do cliente
-                    </a>
+                    {!o.isDemo && (
+                      <a href={waLink(o.customerPhone, customerWhatsAppMessage(o, settings))}
+                        target="_blank" rel="noreferrer"
+                        aria-label={`Enviar confirmação do pedido ${o.id} no WhatsApp de ${o.customerName}`}
+                        className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[#128c4b] px-4 py-2.5 text-sm font-bold text-white">
+                        <SocialIcon network="whatsapp" /> WhatsApp do cliente
+                      </a>
+                    )}
                     <details className="relative">
                       <summary aria-label={`Mais ações do pedido ${o.id}`}
                         className="inline-flex min-h-11 cursor-pointer list-none items-center rounded-full border border-[var(--border)] px-4 py-2.5 text-sm font-bold text-[var(--dim)]">
@@ -4427,6 +4482,7 @@ function OrdersDashboard({ settings, isOwner, onOpenReports }: { settings: Setti
               );
             })}
           </ul>
+          </>
         )}
         {updateStatus.error && (
           <p role="alert" className="mt-3 text-sm font-semibold text-[var(--accent)]">{updateStatus.error.message}</p>
@@ -4657,6 +4713,135 @@ function DonutChart({ title, icon, slices, centerLabel, centerValue, emptyText, 
   );
 }
 
+/** Modo demonstração (só Admin do dono): gera pedidos fictícios para
+    apresentar o Meu Deli com gráficos populados e limpa só os fictícios.
+    A Cozinha não tem estes botões. */
+function DemoModePanel({ demoOrderCount }: { demoOrderCount: number }) {
+  const queryClient = useQueryClient();
+  const [confirmGenerate, setConfirmGenerate] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  const refresh = () => {
+    queryClient.invalidateQueries({ queryKey: ["orders"] });
+    queryClient.invalidateQueries({ queryKey: ["catalog"] });
+  };
+  const generate = useMutation({
+    mutationFn: () => api.generateDemoOrders({}),
+    onSuccess: (result) => {
+      setConfirmGenerate(false);
+      setError("");
+      setNotice(
+        `Demonstração gerada: ${result.created} pedidos fictícios dos últimos 30 dias`
+        + (result.replaced > 0 ? ` (substituíram os ${result.replaced} anteriores)` : "")
+        + (result.goalExampleSet
+          ? `. Como ainda não havia meta, defini ${brl(result.dailyGoalCents)}/dia como meta de exemplo — editável abaixo.`
+          : ".")
+        + " Confira Dia/Semana/Mês, a pizza de pagamentos e a fila da Cozinha.",
+      );
+    },
+    onError: (e) => { setNotice(""); setError(e.message); },
+    onSettled: refresh,
+  });
+  const clear = useMutation({
+    mutationFn: () => api.clearDemoOrders({}),
+    onSuccess: (result) => {
+      setConfirmClear(false);
+      setError("");
+      setNotice(result.removed > 0
+        ? `Demonstração limpa: ${result.removed} pedidos fictícios removidos. Pedidos reais, cardápio, Pix e meta foram preservados.`
+        : "Não havia pedidos de demonstração para limpar.");
+    },
+    onError: (e) => { setNotice(""); setError(e.message); },
+    onSettled: refresh,
+  });
+  const busy = generate.isPending || clear.isPending;
+  const active = demoOrderCount > 0;
+
+  return (
+    <section aria-label="Modo demonstração" className="mb-4 rounded-3xl border border-dashed border-[var(--accent)] bg-[var(--surface)] p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="flex items-center gap-2.5 font-[family-name:var(--font-display)] text-xl font-extrabold tracking-tight">
+          <span aria-hidden className="grid h-10 w-10 place-items-center rounded-2xl bg-[var(--accent-soft)] text-[var(--accent)]">
+            <FlatIcon name="sparkles" className="h-5 w-5" />
+          </span>
+          Modo demonstração
+        </h2>
+        {active
+          ? <DemoBadge />
+          : <span className="rounded-full border border-[var(--border)] px-3 py-1 text-xs font-extrabold uppercase tracking-wide text-[var(--dim)]">Desligado</span>}
+      </div>
+      <p className="mt-2 text-sm leading-relaxed text-[var(--dim)]">
+        {active ? (
+          <>
+            <strong className="text-[var(--text)]">Demonstração ativa: {demoOrderCount} pedidos fictícios</strong>{" "}
+            no sistema. Eles populam relatórios, gráficos, meta e a fila da Cozinha para você mostrar
+            o Meu Deli ao cliente — sempre com o selo “Demonstração”, nunca como venda real.
+          </>
+        ) : (
+          <>
+            Gere <strong className="text-[var(--text)]">cerca de 180 pedidos fictícios</strong> dos últimos
+            30 dias (mais no fim de semana e à noite, com itens reais do cardápio, bairros da região e
+            pagamentos variados) para mostrar o sistema ao cliente com gráficos, meta e rankings populados.
+          </>
+        )}
+      </p>
+      <p className="mt-1.5 text-xs font-semibold leading-relaxed text-[var(--dim)]">
+        São dados fictícios de apresentação. Limpar remove só os pedidos de demonstração e preserva
+        pedidos reais, cardápio, chave Pix e meta. Se ainda não houver meta diária, a demonstração
+        define R$ 1.000,00/dia como meta de exemplo (editável). Gerar de novo substitui a demonstração anterior.
+      </p>
+      <div className="mt-4 flex flex-wrap items-center gap-2.5">
+        {confirmGenerate ? (
+          <>
+            <button type="button" disabled={busy} onClick={() => generate.mutate()}
+              className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[var(--accent)] px-5 py-3 text-sm font-extrabold text-[var(--on-accent)] disabled:opacity-60">
+              <FlatIcon name="sparkles" className="h-4 w-4" />
+              {generate.isPending ? "Gerando…" : "Confirmar: gerar nova demonstração"}
+            </button>
+            <button type="button" disabled={busy} onClick={() => setConfirmGenerate(false)}
+              className="inline-flex min-h-11 items-center rounded-full border border-[var(--border)] px-4 py-3 text-sm font-bold text-[var(--dim)] disabled:opacity-60">
+              Voltar
+            </button>
+            <span className="text-sm font-semibold text-[var(--dim)]">
+              Isso substitui os {demoOrderCount} pedidos fictícios atuais. Pedidos reais não são tocados.
+            </span>
+          </>
+        ) : (
+          <button type="button" disabled={busy}
+            onClick={() => (active ? setConfirmGenerate(true) : generate.mutate())}
+            className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[var(--accent)] px-5 py-3 text-sm font-extrabold text-[var(--on-accent)] disabled:opacity-60">
+            <FlatIcon name="sparkles" className="h-4 w-4" />
+            {generate.isPending ? "Gerando pedidos fictícios…" : "Gerar pedidos de demonstração"}
+          </button>
+        )}
+        {active && !confirmGenerate && (
+          confirmClear ? (
+            <>
+              <button type="button" disabled={busy} onClick={() => clear.mutate()}
+                className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[#dc2626] px-5 py-3 text-sm font-extrabold text-white disabled:opacity-60">
+                <FlatIcon name="trash" className="h-4 w-4" />
+                {clear.isPending ? "Limpando…" : "Confirmar: limpar demonstração"}
+              </button>
+              <button type="button" disabled={busy} onClick={() => setConfirmClear(false)}
+                className="inline-flex min-h-11 items-center rounded-full border border-[var(--border)] px-4 py-3 text-sm font-bold text-[var(--dim)] disabled:opacity-60">
+                Voltar
+              </button>
+            </>
+          ) : (
+            <button type="button" disabled={busy} onClick={() => setConfirmClear(true)}
+              className="inline-flex min-h-11 items-center gap-2 rounded-full border-2 border-[#dc2626] px-5 py-3 text-sm font-extrabold text-[#dc2626] disabled:opacity-60">
+              <FlatIcon name="trash" className="h-4 w-4" /> Limpar demonstração
+            </button>
+          )
+        )}
+      </div>
+      {notice && <p role="status" className="mt-3 rounded-2xl bg-[#dcfce7] p-3.5 text-sm font-semibold leading-relaxed text-[#14532d]">{notice}</p>}
+      {error && <p role="alert" className="mt-3 rounded-2xl bg-[var(--accent)]/10 p-3.5 text-sm font-semibold text-[var(--accent)]">{error}</p>}
+    </section>
+  );
+}
+
 function Reports({ settings, isOwner }: { settings: Settings; isOwner: boolean }) {
   const queryClient = useQueryClient();
   const [period, setPeriod] = useState<ReportPeriod>("hoje");
@@ -4802,6 +4987,7 @@ function Reports({ settings, isOwner }: { settings: Settings; isOwner: boolean }
   /* Meta: comparada com a venda do período inteiro (sem os filtros de
      pagamento/bairro/item), proporcional aos dias do período. */
   const periodTotal = periodOrders.reduce((a, o) => a + o.totalCents, 0);
+  const periodDemoCount = periodOrders.filter((o) => o.isDemo).length;
   const dailyGoal = settings.dailyGoalCents;
   const periodGoal = dailyGoal * periodDays;
 
@@ -4917,6 +5103,7 @@ function Reports({ settings, isOwner }: { settings: Settings; isOwner: boolean }
 
   return (
     <div>
+      <DemoModePanel demoOrderCount={settings.demoOrderCount} />
       <section aria-label="Relatórios financeiros" className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5">
         <h2 className="flex items-center gap-2.5 font-[family-name:var(--font-display)] text-2xl font-extrabold tracking-tight">
           <span aria-hidden className="grid h-10 w-10 place-items-center rounded-2xl bg-[var(--accent-soft)] text-[var(--accent)]">
@@ -4969,6 +5156,12 @@ function Reports({ settings, isOwner }: { settings: Settings; isOwner: boolean }
         ) : (
           <p className="mt-3 text-sm font-semibold text-[var(--dim)]">
             {rangeLabel} · {rangeDates} · {periodDays} {periodDays === 1 ? "dia" : "dias"}
+            {periodDemoCount > 0 && (
+              <> · <span className="font-extrabold text-[var(--accent-deep)]">
+                inclui {periodDemoCount} {periodDemoCount === 1 ? "pedido" : "pedidos"} de demonstração (fictícios)
+                de {periodOrders.length} no período
+              </span></>
+            )}
           </p>
         )}
       </section>
@@ -4986,6 +5179,12 @@ function Reports({ settings, isOwner }: { settings: Settings; isOwner: boolean }
                 : `Meta proporcional: ${brl(dailyGoal)}/dia × ${periodDays} dias do período.`}
               {" "}Verde ao atingir ou passar da meta; vermelho enquanto estiver abaixo.
             </p>
+            {settings.dailyGoalIsExample && (
+              <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-extrabold text-[var(--accent-deep)]">
+                <FlatIcon name="sparkles" className="h-3.5 w-3.5" />
+                Meta de exemplo da demonstração — edite ou remova abaixo quando quiser.
+              </p>
+            )}
           </>
         ) : (
           <p className="text-sm leading-relaxed text-[var(--dim)]">
@@ -5178,7 +5377,7 @@ function Reports({ settings, isOwner }: { settings: Settings; isOwner: boolean }
       <p className="mt-4 text-xs font-semibold leading-relaxed text-[var(--dim)]">
         Pedidos cancelados ficam fora do relatório. Retiradas entram no ranking de bairros como
         “Retirada no balcão” e pedidos antigos sem bairro como “Sem bairro informado”.
-        Relatório calculado sobre os pedidos registrados no painel (últimos 300).
+        Relatório calculado sobre os pedidos registrados no painel (últimos 500).
       </p>
     </div>
   );

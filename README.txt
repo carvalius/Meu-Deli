@@ -1,8 +1,24 @@
-MEU DELI — ARQUIVOS DO SITE V13 (protótipo Espaço Di Roma)
+MEU DELI — ARQUIVOS DO SITE V14 (protótipo Espaço Di Roma)
 =========================================================================
 
-Versão atual com a aba Relatórios financeiros no Admin (só do dono; a
-cozinha não vê financeiro): seletor de período Dia/Semana/Mês (e
+Versão atual com o Modo demonstração no topo da aba Relatórios do
+Admin (só do dono; a Cozinha não tem os botões): "Gerar pedidos de
+demonstração" cria cerca de 180 pedidos fictícios dos últimos 30 dias
+(mais no fim de semana e à noite, itens reais e precificados do
+cardápio, bairros da região, pagamentos variados e alguns pedidos
+recentes em andamento para a Cozinha ao vivo), sempre com o selo
+"Demonstração" no Admin, nos Relatórios e na Cozinha — nunca como
+venda real. Se ainda não houver meta diária, a demonstração define
+R$ 1.000,00/dia como meta de exemplo rotulada (editável/removível;
+meta existente do dono nunca é sobrescrita). "Limpar demonstração"
+apaga só os pedidos fictícios e preserva pedidos reais, cardápio,
+chave Pix, conta do cliente e meta; gerar de novo substitui a
+demonstração anterior. Nenhum pedido fictício vem nos dados: eles só
+nascem ao tocar em gerar, no navegador de quem está apresentando
+(backend local, mesma lógica do servidor); na Hostinger, no banco
+central (migração 0013_modo_demonstracao_pedidos_ficticios.sql).
+Mantém a aba Relatórios financeiros no Admin (só do dono; a cozinha
+não vê financeiro): seletor de período Dia/Semana/Mês (e
 personalizado), meta diária de vendas editável com barra de progresso
 (em períodos maiores a meta é proporcional: meta diária x dias),
 gráfico de pizza das formas de pagamento com crédito e débito na

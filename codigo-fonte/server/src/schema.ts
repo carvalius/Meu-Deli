@@ -60,6 +60,11 @@ export const settings = sqliteTable("settings", {
      não vê financeiro. Em períodos maiores, a meta é proporcional:
      meta diária × dias do período. */
   dailyGoalCents: integer("daily_goal_cents").notNull().default(0),
+  /* 1 = a meta atual foi definida pelo Modo demonstração como valor de
+     exemplo (R$ 1.000/dia) porque ainda não havia meta; a interface rotula
+     "meta de exemplo" e o dono pode editar/remover quando quiser. Salvar
+     uma meta manualmente volta para 0. */
+  dailyGoalIsExample: integer("daily_goal_is_example").notNull().default(0),
 });
 
 export const items = sqliteTable("items", {
@@ -108,4 +113,9 @@ export const orders = sqliteTable("orders", {
   addressCep: text("address_cep").notNull().default(""),
   deliveryDistanceKmTenths: integer("delivery_distance_km_tenths"),
   deliveryFeeNote: text("delivery_fee_note").notNull().default(""),
+  /* Modo demonstração: 1 = pedido fictício gerado para apresentação ao
+     cliente (gráficos populados), sempre com selo "Demonstração" na
+     interface. "Limpar demonstração" apaga só estas linhas; pedidos
+     reais (0) e configurações nunca são tocados. */
+  isDemo: integer("is_demo").notNull().default(0),
 });

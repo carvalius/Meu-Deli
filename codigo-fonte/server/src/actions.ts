@@ -59,6 +59,8 @@ const settingsShape = z.object({
   sponsorClicks: z.number(),
   sponsorLastClickAt: z.number().nullable(),
   dailyGoalCents: z.number(),
+  dailyGoalIsExample: z.boolean(),
+  demoOrderCount: z.number(),
 });
 
 const paymentMethodShape = z.enum(["pix", "credito_maquininha", "debito_maquininha", "dinheiro"]);
@@ -92,6 +94,7 @@ const orderShape = z.object({
   addressCep: z.string(),
   deliveryDistanceKm: z.number().nullable(),
   deliveryFeeNote: z.string(),
+  isDemo: z.boolean(),
 });
 
 /* Código Pix copia e cola (BR Code / EMV) com valor exato do pedido. */
@@ -338,7 +341,75 @@ const seedSettings = {
   sponsorClicks: 0,
   sponsorLastClickAt: null,
   dailyGoalCents: 0,
+  dailyGoalIsExample: 0,
 };
+
+/* ---- Modo demonstração: pedidos fictícios para apresentar o sistema ----
+   Gera ~180 pedidos dos últimos 30 dias (mais no fim de semana e à noite)
+   com itens reais e precificados do cardápio, bairros de Ribeirão
+   Pires/ABC, pagamentos em proporção realista e alguns pedidos recentes
+   em andamento para a Cozinha ao vivo. Tudo nasce com is_demo = 1 e selo
+   "Demonstração" na interface; limpar apaga só essas linhas. Nomes e
+   telefones são genéricos/fictícios (telefone 90000-xxxx, sem dono). */
+const DEMO_FIRST_NAMES = [
+  "Ana", "Bruno", "Carla", "Diego", "Fernanda", "Gabriel", "Juliana", "Lucas",
+  "Mariana", "Paulo", "Renata", "Thiago", "Vanessa", "Rodrigo", "Camila",
+  "Felipe", "Aline", "Marcos", "Beatriz", "Rafael", "Larissa", "André",
+  "Patrícia", "Vinícius",
+];
+const DEMO_LAST_NAMES = [
+  "Silva", "Santos", "Oliveira", "Souza", "Costa", "Pereira", "Almeida",
+  "Ferreira", "Rodrigues", "Gomes", "Martins", "Araújo", "Barbosa", "Cardoso",
+  "Teixeira", "Moreira",
+];
+/* Bairros plausíveis de Ribeirão Pires/ABC, com peso (Centro pede mais). */
+const DEMO_NEIGHBORHOODS: [string, number][] = [
+  ["Centro", 22], ["Jardim Ribeirão Pires", 14], ["Vila Aurora", 12],
+  ["Santa Luzia", 11], ["Ouro Fino Paulista", 10], ["Jardim Valentina", 9],
+  ["Vila Suíssa", 8], ["Jardim Pastoril", 7], ["Quarta Divisão", 7],
+];
+const DEMO_STREETS = [
+  "Rua das Flores", "Avenida Brasil", "Rua São Paulo", "Rua dos Ipês",
+  "Avenida Francisco Monteiro", "Rua Tiradentes", "Rua das Palmeiras",
+  "Avenida Capitão José Gallo", "Rua Santa Cruz", "Rua do Comércio",
+];
+const DEMO_NOTES = [
+  "", "", "", "", "", "", "",
+  "Sem cebola, por favor.",
+  "Caprichar no queijo, por favor.",
+  "Ponto da massa bem assado.",
+  "Entregar na portaria, por favor.",
+  "Trocar a azeitona por milho, se possível.",
+];
+
+const demoRand = (min: number, max: number) => min + Math.random() * (max - min);
+const demoRandInt = (min: number, max: number) => Math.floor(demoRand(min, max + 1));
+function demoPick<T>(options: readonly T[]): T {
+  return options[Math.floor(Math.random() * options.length)] ?? options[0] as T;
+}
+function demoWeighted<T>(options: readonly (readonly [T, number])[]): T {
+  const total = options.reduce((a, [, w]) => a + w, 0);
+  let roll = Math.random() * total;
+  for (const [value, weight] of options) {
+    roll -= weight;
+    if (roll <= 0) return value;
+  }
+  return (options[options.length - 1] as readonly [T, number])[0];
+}
+
+type DemoItem = { id: number; name: string; category: string; priceCents: number };
+
+/** Peso de cada item no sorteio: pizza promocional é o carro-chefe;
+    promoção/combo e doce entram menos; bebida/calzone precificados, idem. */
+function demoItemWeight(item: DemoItem): number {
+  const cat = item.category.toLowerCase();
+  if (cat.includes("promoç") && !cat.includes("promocionais")) return 2.2;
+  if (cat.includes("doce")) return 1.4;
+  if (cat.includes("bebida")) return 1.6;
+  if (cat.includes("calzone")) return 1.2;
+  const favorites = ["calabresa", "marguerita", "portuguesa", "mussarela", "frango", "bacon", "catupiry"];
+  return favorites.some((f) => item.name.toLowerCase().includes(f)) ? 4 : 2.6;
+}
 
 export const Actions = {
   getCatalog: defineAction({
@@ -355,6 +426,12 @@ export const Actions = {
       const rows = await db.select().from(schema.items).orderBy(asc(schema.items.sortOrder), asc(schema.items.id));
       const isOwner = ctx.viewer ? ctx.viewer.isOwner : false;
       const cfg = s ? deliveryConfig(s) : null;
+      // Contagem dos pedidos fictícios do Modo demonstração (só o dono vê;
+      // visitante não precisa saber que existe demonstração ativa).
+      const [demoRow] = isOwner
+        ? await db.select({ count: sql<number>`count(*)` }).from(schema.orders)
+            .where(eq(schema.orders.isDemo, 1))
+        : [undefined];
       return {
         settings: s && cfg
           ? {
@@ -393,6 +470,8 @@ export const Actions = {
               sponsorLastClickAt: isOwner ? s.sponsorLastClickAt : null,
               // Meta de vendas é financeiro da loja: só o dono vê.
               dailyGoalCents: isOwner ? s.dailyGoalCents : 0,
+              dailyGoalIsExample: isOwner ? s.dailyGoalIsExample === 1 : false,
+              demoOrderCount: isOwner ? (demoRow?.count ?? 0) : 0,
             }
           : null,
         // Rodízio é só presencial (banner de reserva): nunca volta como
@@ -470,7 +549,9 @@ export const Actions = {
 
   saveSettings: defineAction({
     description: "Atualiza os textos e contatos da loja (área do lojista).",
-    request: settingsShape.omit({ hasPix: true, deliveryConfigIsExample: true, sponsorClicks: true, sponsorLastClickAt: true }).extend({
+    // Meta diária fora daqui de propósito: ela só muda em saveDailyGoal ou
+    // no Modo demonstração, nunca por um formulário de loja desatualizado.
+    request: settingsShape.omit({ hasPix: true, deliveryConfigIsExample: true, sponsorClicks: true, sponsorLastClickAt: true, dailyGoalCents: true, dailyGoalIsExample: true, demoOrderCount: true }).extend({
       name: z.string().trim().min(1).max(80),
       tagline: z.string().trim().max(120),
       announcement: z.string().trim().max(200),
@@ -507,7 +588,6 @@ export const Actions = {
       sponsorImageUrl: z.string().trim().max(600),
       sponsorLinkKind: z.enum(["whatsapp", "instagram"]),
       sponsorLink: z.string().trim().max(200),
-      dailyGoalCents: z.number().int().min(0).max(100000000),
     }),
     response: z.object({ ok: z.boolean() }),
     async handler(ctx, args) {
@@ -759,7 +839,9 @@ export const Actions = {
     async handler(ctx) {
       requireOwner(ctx);
       const db = ctx.db<typeof schema>();
-      const rows = await db.select().from(schema.orders).orderBy(desc(schema.orders.id)).limit(300);
+      // 500: comporta os ~180 pedidos do Modo demonstração sem empurrar
+      // pedidos reais recentes para fora do painel/relatórios.
+      const rows = await db.select().from(schema.orders).orderBy(desc(schema.orders.id)).limit(500);
       return {
         orders: rows.map((o) => ({
           id: o.id,
@@ -784,6 +866,7 @@ export const Actions = {
           addressCep: o.addressCep,
           deliveryDistanceKm: o.deliveryDistanceKmTenths != null ? o.deliveryDistanceKmTenths / 10 : null,
           deliveryFeeNote: o.deliveryFeeNote,
+          isDemo: o.isDemo === 1,
         })),
       };
     },
@@ -856,11 +939,224 @@ export const Actions = {
       const db = ctx.db<typeof schema>();
       const [existing] = await db.select().from(schema.settings).limit(1);
       if (!existing) throw new Error("A loja ainda não foi configurada.");
+      // Meta salva manualmente deixa de ser "de exemplo" da demonstração.
       await db.update(schema.settings)
-        .set({ dailyGoalCents: args.dailyGoalCents })
+        .set({ dailyGoalCents: args.dailyGoalCents, dailyGoalIsExample: 0 })
         .where(eq(schema.settings.id, 1));
       ctx.invalidateQueries();
       return { ok: true, dailyGoalCents: args.dailyGoalCents };
+    },
+  }),
+
+  generateDemoOrders: defineAction({
+    description: "Modo demonstração: gera cerca de 180 pedidos fictícios dos últimos 30 dias para apresentar relatórios e gráficos ao cliente (só o dono; substitui a demonstração anterior e nunca toca em pedidos reais).",
+    request: z.object({}),
+    response: z.object({
+      created: z.number(),
+      replaced: z.number(),
+      goalExampleSet: z.boolean(),
+      dailyGoalCents: z.number(),
+    }),
+    async handler(ctx) {
+      requireOwner(ctx);
+      const db = ctx.db<typeof schema>();
+      const [s] = await db.select().from(schema.settings).limit(1);
+      if (!s) throw new Error("A loja ainda não foi configurada.");
+      const menuRows = await db.select().from(schema.items).orderBy(asc(schema.items.sortOrder), asc(schema.items.id));
+      // Só itens reais, disponíveis e com preço: pedido fictício nunca
+      // nasce com total parcial nem com rodízio (presencial).
+      const menu: DemoItem[] = menuRows
+        .filter((r) => r.available === 1 && !/rod[ií]zio/i.test(`${r.category} ${r.name}`))
+        .map((r) => ({
+          id: r.id, name: r.name, category: r.category,
+          priceCents: r.promoPriceCents ?? r.priceCents,
+        }))
+        .filter((r) => r.priceCents > 0);
+      if (menu.length === 0) {
+        throw new Error("Cadastre ao menos um item com preço no cardápio para gerar a demonstração.");
+      }
+      const weightedMenu = menu.map((item) => [item, demoItemWeight(item)] as const);
+      const cfg = deliveryConfig(s);
+
+      /* Quantidade por dia (~180 no total): fim de semana e sexta puxam
+         mais pedidos; hoje já nasce movimentado para o recorte "Dia" e a
+         meta de exemplo mostrarem algo na apresentação.
+         Horários no fuso da loja (America/Sao_Paulo, UTC-3 fixo sem
+         horário de verão), não no fuso do servidor: "noite" e "hoje"
+         batem com o relógio de quem está apresentando. */
+      const SP_OFFSET_MS = 3 * 60 * 60 * 1000;
+      const now = new Date();
+      const spNow = new Date(now.getTime() - SP_OFFSET_MS);
+      const spToday = { y: spNow.getUTCFullYear(), m: spNow.getUTCMonth(), d: spNow.getUTCDate() };
+      const spMidnightTs = Date.UTC(spToday.y, spToday.m, spToday.d) + SP_OFFSET_MS;
+      const dayCounts: { y: number; m: number; d: number; count: number }[] = [];
+      for (let offset = 29; offset >= 0; offset--) {
+        const wall = new Date(Date.UTC(spToday.y, spToday.m, spToday.d - offset));
+        const dow = wall.getUTCDay();
+        const base = dow === 5 || dow === 6 ? demoRandInt(8, 9)
+          : dow === 0 ? demoRandInt(6, 7)
+          : dow === 4 ? demoRandInt(5, 6)
+          : demoRandInt(4, 5);
+        dayCounts.push({
+          y: wall.getUTCFullYear(), m: wall.getUTCMonth(), d: wall.getUTCDate(),
+          count: offset === 0 ? Math.max(base, demoRandInt(10, 12)) : base,
+        });
+      }
+
+      type DemoOrderRow = typeof schema.orders.$inferInsert;
+      const rows: DemoOrderRow[] = [];
+      let sequence = 0;
+      for (const { y, m, d, count } of dayCounts) {
+        const isToday = y === spToday.y && m === spToday.m && d === spToday.d;
+        for (let i = 0; i < count; i++) {
+          sequence += 1;
+          /* Horário (relógio da loja): dias passados concentrados à noite
+             (18h–23h); hoje, espalhados nas últimas horas até agora, para
+             a fila da Cozinha e o recorte "Dia" funcionarem na apresentação. */
+          let createdAt: number;
+          if (isToday) {
+            const minutesSinceMidnight = Math.max(30, (now.getTime() - spMidnightTs) / 60000);
+            const minutesAgo = Math.round(demoRand(4, Math.min(330, minutesSinceMidnight)));
+            createdAt = Math.max(spMidnightTs + demoRandInt(3, 40) * 60000, now.getTime() - minutesAgo * 60000);
+            if (createdAt > now.getTime()) createdAt = now.getTime() - demoRandInt(3, 20) * 60000;
+          } else {
+            const evening = Math.random() < 0.86;
+            const hour = evening ? demoWeighted([[18, 3], [19, 5], [20, 6], [21, 5], [22, 3], [23, 1]] as const)
+              : demoRandInt(11, 14);
+            createdAt = Date.UTC(y, m, d, hour, demoRandInt(0, 59), demoRandInt(0, 59)) + SP_OFFSET_MS;
+          }
+
+          /* Itens: 1 a 3 linhas do cardápio real, quantidades variadas. */
+          const lineCount = demoWeighted([[1, 45], [2, 40], [3, 15]] as const);
+          const chosen = new Map<number, { item: DemoItem; qty: number }>();
+          for (let l = 0; l < lineCount; l++) {
+            const item = demoWeighted(weightedMenu);
+            const qty = demoWeighted([[1, 82], [2, 15], [3, 3]] as const);
+            const current = chosen.get(item.id);
+            chosen.set(item.id, { item, qty: (current?.qty ?? 0) + qty });
+          }
+          const lines = Array.from(chosen.values()).map(({ item, qty }) => ({
+            itemId: item.id, name: item.name, qty, unitPriceCents: item.priceCents,
+          }));
+          const subtotalCents = lines.reduce((a, l) => a + l.qty * l.unitPriceCents, 0);
+
+          const fulfillment = Math.random() < 0.72 ? "entrega" as const : "retirada" as const;
+          const neighborhood = demoWeighted(DEMO_NEIGHBORHOODS);
+          const addressCep = fulfillment === "entrega"
+            ? `094${demoRandInt(0, 9)}${demoRandInt(0, 9)}-${String(demoRandInt(0, 999)).padStart(3, "0")}`
+            : "";
+          const quote = fulfillment === "entrega" ? quoteDelivery(cfg, addressCep, subtotalCents) : null;
+          const deliveryFeeCents = quote ? quote.feeCents : 0;
+          const totalCents = subtotalCents + deliveryFeeCents;
+          const paymentMethod = demoWeighted([
+            ["pix", 42], ["credito_maquininha", 27],
+            ["debito_maquininha", 16], ["dinheiro", 15],
+          ] as const);
+          const changeForCents = paymentMethod === "dinheiro" && Math.random() < 0.45
+            ? Math.ceil((totalCents + 1) / 5000) * 5000
+            : null;
+
+          rows.push({
+            trackingToken: Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) =>
+              b.toString(16).padStart(2, "0")).join(""),
+            customerName: `${demoPick(DEMO_FIRST_NAMES)} ${demoPick(DEMO_LAST_NAMES)}`,
+            // Telefone fictício sem dono (90000-xxxx): nunca liga para ninguém.
+            customerPhone: `(11) 90000-${String(1000 + sequence).slice(-4)}`,
+            fulfillment,
+            addressStreet: fulfillment === "entrega" ? demoPick(DEMO_STREETS) : "",
+            addressNumber: fulfillment === "entrega" ? String(demoRandInt(18, 1890)) : "",
+            addressComplement: fulfillment === "entrega" && Math.random() < 0.18
+              ? `Apto ${demoRandInt(11, 184)}` : "",
+            addressNeighborhood: fulfillment === "entrega" ? neighborhood : "",
+            addressReference: "",
+            paymentMethod,
+            changeForCents,
+            notes: demoPick(DEMO_NOTES),
+            itemsJson: JSON.stringify(lines),
+            subtotalCents,
+            deliveryFeeCents,
+            totalCents,
+            hasUnpriced: 0,
+            addressCep,
+            deliveryDistanceKmTenths: quote && quote.distanceKm != null
+              ? Math.round(quote.distanceKm * 10) : null,
+            deliveryFeeNote: quote ? quote.note : "",
+            status: "concluido",
+            createdAt,
+            updatedAt: createdAt + demoRandInt(35, 80) * 60000,
+            isDemo: 1,
+          });
+        }
+      }
+
+      /* Alguns pedidos recentes de hoje em andamento, para a Cozinha ao
+         vivo na apresentação (aceito, em preparação, pronto, saiu). */
+      const todayRows = rows
+        .filter((r) => r.createdAt >= spMidnightTs)
+        .sort((a, b) => b.createdAt - a.createdAt);
+      const liveStatuses = ["recebido", "recebido", "em_preparo", "em_preparo", "pronto", "saiu_entrega"] as const;
+      // O "saiu para entrega" precisa ser um pedido de entrega de verdade.
+      const liveRows = todayRows.slice(0, 5);
+      const deliveryRow = todayRows.find((r) => r.fulfillment === "entrega" && !liveRows.includes(r))
+        ?? todayRows[5];
+      if (deliveryRow) liveRows.push(deliveryRow);
+      liveStatuses.forEach((status, i) => {
+        const row = liveRows[i];
+        if (!row) return;
+        row.status = status === "saiu_entrega" && row.fulfillment === "retirada" ? "pronto" : status;
+        // Recentes de verdade: minutos atrás, na ordem da fila (sem
+        // atravessar a meia-noite da loja para o dia anterior).
+        row.createdAt = Math.max(
+          spMidnightTs + (2 + i) * 60000,
+          now.getTime() - (4 + i * 9 + demoRandInt(0, 5)) * 60000,
+        );
+        row.updatedAt = Math.min(now.getTime(), row.createdAt + demoRandInt(2, 12) * 60000);
+      });
+      rows.sort((a, b) => a.createdAt - b.createdAt);
+
+      /* Substitui a demonstração anterior (nunca acumula) e insere a nova.
+         Pedidos reais não são tocados em nenhuma hipótese. */
+      const [previous] = await db.select({ count: sql<number>`count(*)` })
+        .from(schema.orders).where(eq(schema.orders.isDemo, 1));
+      await db.delete(schema.orders).where(eq(schema.orders.isDemo, 1));
+      for (let i = 0; i < rows.length; i += 40) {
+        await db.insert(schema.orders).values(rows.slice(i, i + 40));
+      }
+
+      /* Sem meta definida, a demonstração sugere R$ 1.000/dia rotulada
+         como exemplo (editável/removível nos Relatórios). Meta existente
+         do dono nunca é sobrescrita. */
+      let goalExampleSet = false;
+      let dailyGoalCents = s.dailyGoalCents;
+      if (s.dailyGoalCents <= 0) {
+        dailyGoalCents = 100000;
+        goalExampleSet = true;
+        await db.update(schema.settings)
+          .set({ dailyGoalCents, dailyGoalIsExample: 1 })
+          .where(eq(schema.settings.id, 1));
+      }
+      ctx.invalidateQueries();
+      return {
+        created: rows.length,
+        replaced: previous?.count ?? 0,
+        goalExampleSet,
+        dailyGoalCents,
+      };
+    },
+  }),
+
+  clearDemoOrders: defineAction({
+    description: "Limpa o Modo demonstração: apaga somente os pedidos fictícios gerados, preservando pedidos reais, cardápio, Pix e meta (só o dono).",
+    request: z.object({}),
+    response: z.object({ removed: z.number() }),
+    async handler(ctx) {
+      requireOwner(ctx);
+      const db = ctx.db<typeof schema>();
+      const [existing] = await db.select({ count: sql<number>`count(*)` })
+        .from(schema.orders).where(eq(schema.orders.isDemo, 1));
+      await db.delete(schema.orders).where(eq(schema.orders.isDemo, 1));
+      ctx.invalidateQueries();
+      return { removed: existing?.count ?? 0 };
     },
   }),
 } satisfies ActionsModule;
