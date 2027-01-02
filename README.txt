@@ -1,5 +1,24 @@
-MEU DELI — ARQUIVOS DO SITE V16 (protótipo Espaço Di Roma)
+MEU DELI — ARQUIVOS DO SITE V17 (protótipo Espaço Di Roma)
 =========================================================================
+
+Correção do banner do patrocinador no carrossel (v17): com imagem
+cadastrada, o banner é só a arte do patrocinador (padrão 1600×800,
+proporção 2:1), exibida completa, sem recorte e sem campo branco,
+nome, texto ou botão por cima — a arte já traz tudo e o clique em
+qualquer ponto da imagem abre o link do patrocinador e conta o
+clique, como antes. Só o selo discreto "Publicidade" fica num canto,
+pequeno e translúcido. A altura do carrossel acompanha o banner
+ativo, para não sobrar faixa branca em volta da arte no celular nem
+no desktop (no desktop a arte tem largura máxima de 880px, centrada).
+Rodízio presencial e promoção do dia mantêm o layout. Sem imagem, o
+patrocinador continua com o cartão de inicial, nome e texto. No
+Admin, a prévia da imagem não corta mais a arte e o texto de ajuda
+indica o tamanho recomendado (1600×800) e que a imagem aparece
+completa, sem texto por cima. Nenhum patrocinador de teste vai nos
+dados padrão: o carrossel só mostra patrocinador real cadastrado e
+ligado pelo lojista. Nesta versão o js/app.js referencia as fotos da
+pasta img/ (que já acompanha o zip e o repositório) em vez de
+embuti-las no JavaScript, deixando o carregamento mais leve.
 
 Correção dos períodos dos Relatórios (v16): os períodos são janelas
 móveis incluindo hoje — Dia = hoje, Semana = últimos 7 dias, Mês =

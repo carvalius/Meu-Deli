@@ -1665,28 +1665,43 @@ function PromoSlide({ settings, item, onAddItem, onSeeCategory }: {
     Publicidade, clicável para o WhatsApp/Instagram dele. Cada clique é
     contado (total visível só no Admin). Só existe no catálogo se o
     lojista cadastrar um patrocinador real e ligar o banner — vazio ou
-    desligado, simplesmente não aparece (sem placeholder). */
+    desligado, simplesmente não aparece (sem placeholder).
+    Com imagem, o banner é SÓ a arte do patrocinador (padrão 1600×800,
+    proporção 2:1): ela aparece completa, sem recorte e sem nome, texto
+    ou botão por cima — a arte já traz tudo e o clique é na imagem
+    inteira. Só o selo discreto "Publicidade" fica num canto, pequeno e
+    translúcido, sem faixa branca. Sem imagem, vale o cartão com a
+    inicial, o nome e o texto cadastrados no Admin. */
 function SponsorSlide({ settings }: { settings: Settings }) {
   const href = sponsorHref(settings);
   const isWhats = settings.sponsorLinkKind === "whatsapp";
   const img = settings.sponsorImageUrl;
   const ctaClass = `inline-flex min-h-12 items-center gap-2.5 rounded-full px-6 py-3 font-extrabold text-white transition-transform group-hover:scale-[1.02] ${isWhats ? "bg-[#128c4b]" : "bg-[var(--accent)]"}`;
+  const label = `Publicidade: ${settings.sponsorName}. Toque para ${isWhats ? "falar no WhatsApp" : "ver no Instagram"} do patrocinador`;
+  const trackClick = () => { void api.trackSponsorClick({}).catch(() => undefined); };
+  if (img) {
+    return (
+      <a href={href} target="_blank" rel="noreferrer sponsored"
+        aria-label={label} onClick={trackClick}
+        className="group relative mx-auto block aspect-[2/1] w-full max-w-[880px] self-start overflow-hidden rounded-3xl border-2 border-[var(--accent)] bg-white shadow-[0_18px_36px_-20px_rgba(194,24,79,0.55)]">
+        <img src={img} alt={`Anúncio de ${settings.sponsorName}`}
+          className="absolute inset-0 h-full w-full object-contain" loading="lazy" />
+        <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-black/55 px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wide text-white backdrop-blur-sm">
+          <FlatIcon name="megaphone" className="h-3.5 w-3.5" /> Publicidade
+        </span>
+      </a>
+    );
+  }
   return (
     <a href={href} target="_blank" rel="noreferrer sponsored"
-      aria-label={`Publicidade: ${settings.sponsorName}. Toque para ${isWhats ? "falar no WhatsApp" : "ver no Instagram"} do patrocinador`}
-      onClick={() => { void api.trackSponsorClick({}).catch(() => undefined); }}
+      aria-label={label} onClick={trackClick}
       className={`group ${bannerCardClass}`}>
       <span className="relative block shrink-0">
-        {img ? (
-          <img src={img} alt={`Foto de ${settings.sponsorName}`}
-            className={bannerImgClass} loading="lazy" />
-        ) : (
-          <span aria-hidden className="grid h-44 w-full place-items-center bg-[var(--accent-soft)] sm:h-60">
-            <span className="grid h-24 w-24 place-items-center rounded-full bg-white font-[family-name:var(--font-display)] text-5xl font-black text-[var(--accent)]">
-              {settings.sponsorName.trim().charAt(0).toUpperCase() || "P"}
-            </span>
+        <span aria-hidden className="grid h-44 w-full place-items-center bg-[var(--accent-soft)] sm:h-60">
+          <span className="grid h-24 w-24 place-items-center rounded-full bg-white font-[family-name:var(--font-display)] text-5xl font-black text-[var(--accent)]">
+            {settings.sponsorName.trim().charAt(0).toUpperCase() || "P"}
           </span>
-        )}
+        </span>
         <span className="absolute left-3.5 top-3.5 inline-flex items-center gap-1.5 rounded-full bg-[#232126] px-3.5 py-1.5 text-[13px] font-extrabold uppercase tracking-wide text-white">
           <FlatIcon name="megaphone" className="h-4 w-4" /> Publicidade
         </span>
@@ -1740,9 +1755,27 @@ function BannerCarousel({ settings, items, onAddItem, onSeeCategory }: {
   }
 
   const trackRef = useRef<HTMLDivElement>(null);
+  const slideRefs = useRef<(HTMLDivElement | null)[]>([]);
   const [index, setIndex] = useState(0);
+  const [heights, setHeights] = useState<number[]>([]);
   const count = slides.length;
   const active = Math.min(index, Math.max(count - 1, 0));
+
+  /* A altura do carrossel acompanha o banner ativo: o patrocinador é só a
+     arte 2:1 (mais baixo que rodízio/promoção no celular) e não pode
+     sobrar faixa branca em volta dele nem cortar nenhum banner. */
+  useEffect(() => {
+    const els = slideRefs.current.slice(0, count);
+    if (els.length === 0 || typeof ResizeObserver === "undefined") return;
+    const measure = () => setHeights((prev) => {
+      const next = els.map((el) => el?.offsetHeight ?? 0);
+      return next.length === prev.length && next.every((h, i) => h === prev[i]) ? prev : next;
+    });
+    const observer = new ResizeObserver(measure);
+    els.forEach((el) => { if (el) observer.observe(el); });
+    measure();
+    return () => observer.disconnect();
+  }, [count]);
 
   if (count === 0) return null;
 
@@ -1764,9 +1797,11 @@ function BannerCarousel({ settings, items, onAddItem, onSeeCategory }: {
     <Reveal className="pt-5">
       <section aria-label="Destaques da loja" aria-roledescription="carrossel">
         <div ref={trackRef} onScroll={onScroll}
-          className="flex snap-x snap-mandatory items-stretch gap-3 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          style={heights[active] ? { height: heights[active] + 4 } : undefined}
+          className="flex snap-x snap-mandatory items-start gap-3 overflow-x-auto overflow-y-hidden pb-1 transition-[height] duration-300 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {slides.map((s, i) => (
-            <div key={s.key} role="group" aria-roledescription="banner"
+            <div key={s.key} ref={(el) => { slideRefs.current[i] = el; }}
+              role="group" aria-roledescription="banner"
               aria-label={`${i + 1} de ${count}: ${s.label}`}
               className="flex w-full shrink-0 snap-center">
               {s.node}
@@ -4065,7 +4100,7 @@ function Admin({ settings, items, isOwner, onBack, onLogout }: { settings: Setti
                 <input aria-label="Nome do patrocinador" {...FIELDS.saveSettings.sponsorName}
                   value={form.sponsorName} onChange={(e) => setForm({ ...form, sponsorName: e.target.value })}
                   className={field} placeholder="Ex.: Farmácia do Bairro" /></label>
-              <label className="text-sm font-semibold">Texto curto do anúncio
+              <label className="text-sm font-semibold">Texto curto do anúncio (só aparece se não houver imagem)
                 <input aria-label="Texto do anúncio do patrocinador" {...FIELDS.saveSettings.sponsorText}
                   value={form.sponsorText} onChange={(e) => setForm({ ...form, sponsorText: e.target.value })}
                   className={field} placeholder="Ex.: Entrega grátis no bairro, todos os dias até 22h" /></label>
@@ -4088,7 +4123,7 @@ function Admin({ settings, items, isOwner, onBack, onLogout }: { settings: Setti
             <div className="mt-4 flex flex-wrap items-center gap-4">
               {form.sponsorImageUrl ? (
                 <img src={form.sponsorImageUrl} alt="Prévia da imagem do patrocinador"
-                  className="h-24 w-40 shrink-0 rounded-2xl object-cover" />
+                  className="aspect-[2/1] w-44 shrink-0 rounded-2xl border border-[var(--border)] bg-white object-contain" />
               ) : (
                 <span aria-hidden className="grid h-24 w-40 shrink-0 place-items-center rounded-2xl bg-[var(--accent-soft)]">
                   <span className="grid h-14 w-14 place-items-center rounded-full bg-white font-[family-name:var(--font-display)] text-3xl font-black text-[var(--accent)]">
@@ -4109,16 +4144,18 @@ function Admin({ settings, items, isOwner, onBack, onLogout }: { settings: Setti
                     }} />
                 </label>
                 {uploadSponsor.isPending && <p className="mt-2 text-sm font-semibold text-[var(--dim)]">Enviando imagem…</p>}
-                {form.sponsorImageUrl ? (
+                <p className="mt-2 text-xs leading-relaxed text-[var(--dim)]">
+                  Tamanho recomendado da arte: <strong className="text-[var(--text)]">1600×800 px</strong> (proporção
+                  2:1, larga e horizontal). A imagem aparece <strong className="text-[var(--text)]">completa</strong> no
+                  catálogo, sem corte e sem nenhum texto por cima — nome, oferta e chamada devem estar na própria
+                  arte, e o clique é na imagem inteira. Sem imagem, o banner mostra a inicial, o nome e o texto
+                  cadastrados acima.
+                </p>
+                {form.sponsorImageUrl && (
                   <button type="button" onClick={() => setForm({ ...form, sponsorImageUrl: "" })}
                     className="mt-2 rounded-full border border-[var(--border)] px-4 py-2 text-sm font-bold text-[var(--accent)]">
                     Remover imagem
                   </button>
-                ) : (
-                  <p className="mt-2 text-xs text-[var(--dim)]">
-                    Sem imagem, o banner mostra a inicial do patrocinador. Prefira uma imagem larga, horizontal,
-                    enviada pelo próprio patrocinador.
-                  </p>
                 )}
               </div>
             </div>
